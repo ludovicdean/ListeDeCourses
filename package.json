@@ -6,6 +6,7 @@
     "generate-env": "node scripts/generate-env.mjs",
     "prestart": "npm run generate-env",
     "start": "ng serve",
+    "start:lan": "ng serve --host 0.0.0.0",
     "prebuild": "npm run generate-env",
     "build": "ng build",
     "build:prod": "ng build --configuration production",

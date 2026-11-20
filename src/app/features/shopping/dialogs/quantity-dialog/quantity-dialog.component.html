@@ -1,0 +1,34 @@
+<h2 mat-dialog-title>{{ data.productName }}</h2>
+
+<mat-dialog-content [formGroup]="form">
+  <mat-form-field appearance="outline" class="quantity-field">
+    <mat-label>Quantité</mat-label>
+    <input
+      #quantityInput
+      matInput
+      type="text"
+      formControlName="quantity"
+      class="quantity-input"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      enterkeyhint="done"
+      [attr.inputmode]="data.allowDecimal ? 'decimal' : 'numeric'"
+      [attr.pattern]="data.allowDecimal ? '[0-9]*[.,]?[0-9]*' : '[0-9]*'"
+      (keydown.enter)="submit()"
+    />
+    @if (form.controls.quantity.hasError('min') || form.controls.quantity.hasError('invalid')) {
+      <mat-error>Quantité invalide</mat-error>
+    }
+  </mat-form-field>
+  @if (!data.allowDecimal) {
+    <p class="quantity-hint">Saisissez 0 pour retirer l'article de la liste.</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="dialogRef.close()">Annuler</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="form.invalid" (click)="submit()">
+    Valider
+  </button>
+</mat-dialog-actions>

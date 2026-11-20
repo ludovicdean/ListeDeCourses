@@ -34,11 +34,25 @@ function escapeTsString(value) {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
-function writeEnvironmentFile(path, production, supabaseUrl, supabaseAnonKey) {
+function parseHouseholdIdList(raw) {
+  if (!raw?.trim()) {
+    return [];
+  }
+
+  return raw
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((id) => Number.isFinite(id) && id > 0);
+}
+
+function writeEnvironmentFile(path, production, supabaseUrl, supabaseAnonKey, seedExemptHouseholdIds) {
+  const exemptIds =
+    seedExemptHouseholdIds.length > 0 ? `[${seedExemptHouseholdIds.join(', ')}]` : '[]';
   const content = `export const environment = {
   production: ${production},
   supabaseUrl: '${escapeTsString(supabaseUrl)}',
   supabaseAnonKey: '${escapeTsString(supabaseAnonKey)}',
+  seedExemptHouseholdIds: ${exemptIds} as number[],
 };
 `;
   mkdirSync(dirname(path), { recursive: true });
@@ -56,9 +70,23 @@ if (!supabaseUrl || !supabaseAnonKey) {
   process.exit(1);
 }
 
+const seedExemptHouseholdIds = parseHouseholdIdList(process.env['SEED_EXEMPT_HOUSEHOLD_IDS']);
+
 mkdirSync(envDir, { recursive: true });
 
-writeEnvironmentFile(join(envDir, 'environment.ts'), false, supabaseUrl, supabaseAnonKey);
-writeEnvironmentFile(join(envDir, 'environment.prod.ts'), true, supabaseUrl, supabaseAnonKey);
+writeEnvironmentFile(
+  join(envDir, 'environment.ts'),
+  false,
+  supabaseUrl,
+  supabaseAnonKey,
+  seedExemptHouseholdIds,
+);
+writeEnvironmentFile(
+  join(envDir, 'environment.prod.ts'),
+  true,
+  supabaseUrl,
+  supabaseAnonKey,
+  seedExemptHouseholdIds,
+);
 
 console.log('Fichiers environment générés depuis .env / variables d\'environnement.');

@@ -6,6 +6,8 @@ export interface ListTypeConfig {
   name: string;
   order: number;
   hasMealCategories: boolean;
+  /** Si false, le type reste toujours visible dans l'app. */
+  canDisable: boolean;
   icon: string;
   description: string;
 }
@@ -15,6 +17,7 @@ export const LIST_TYPE_CONFIGS: ListTypeConfig[] = [
     name: LIST_TYPE_WEEKLY_NAME,
     order: 0,
     hasMealCategories: true,
+    canDisable: false,
     icon: 'shopping_cart',
     description: 'Provisions de la semaine',
   },
@@ -22,6 +25,7 @@ export const LIST_TYPE_CONFIGS: ListTypeConfig[] = [
     name: LIST_TYPE_MONTHLY_NAME,
     order: 1,
     hasMealCategories: false,
+    canDisable: true,
     icon: 'calendar_month',
     description: 'Achats du mois',
   },
@@ -29,6 +33,7 @@ export const LIST_TYPE_CONFIGS: ListTypeConfig[] = [
     name: LIST_TYPE_PHARMACY_NAME,
     order: 2,
     hasMealCategories: false,
+    canDisable: true,
     icon: 'local_pharmacy',
     description: 'Parapharmacie et soins',
   },
@@ -49,4 +54,9 @@ export function getListTypeMeta(name: string): ListTypeMeta {
   return config
     ? { icon: config.icon, description: config.description }
     : { icon: 'list', description: '' };
+}
+
+export function canDisableListType(name: string): boolean {
+  const config = LIST_TYPE_CONFIGS.find((type) => type.name === name);
+  return config?.canDisable ?? true;
 }

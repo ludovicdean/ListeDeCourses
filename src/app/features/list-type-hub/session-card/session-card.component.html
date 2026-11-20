@@ -29,15 +29,17 @@
   </button>
 
   <div class="session-actions">
-    <button
-      type="button"
-      mat-icon-button
-      class="touch-target session-action"
-      aria-label="Modifier"
-      (click)="edit.emit(); $event.stopPropagation()"
-    >
-      <mat-icon>edit</mat-icon>
-    </button>
+    @if (data().status !== 'completed') {
+      <button
+        type="button"
+        mat-icon-button
+        class="touch-target session-action"
+        aria-label="Modifier"
+        (click)="edit.emit(); $event.stopPropagation()"
+      >
+        <mat-icon>edit</mat-icon>
+      </button>
+    }
     @if (data().status === 'preparing') {
       <button
         type="button"

@@ -1,0 +1,33 @@
+<h2 mat-dialog-title>Déplacer le produit</h2>
+
+<mat-dialog-content>
+  <p class="product-name">« {{ data.productName }} »</p>
+
+  @if (data.categories.length === 0) {
+    <p class="empty-hint">Aucune autre catégorie disponible pour ce type de liste.</p>
+  } @else {
+    <form [formGroup]="form">
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-label>Catégorie de destination</mat-label>
+        <mat-select formControlName="categoryId">
+          @for (category of data.categories; track category.id) {
+            <mat-option [value]="category.id">{{ category.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </form>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="dialogRef.close()">Annuler</button>
+  <button
+    mat-flat-button
+    color="primary"
+    type="button"
+    [disabled]="form.invalid || data.categories.length === 0"
+    (click)="submit()"
+  >
+    Déplacer
+  </button>
+</mat-dialog-actions>

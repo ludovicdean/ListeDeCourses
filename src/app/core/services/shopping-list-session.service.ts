@@ -220,6 +220,7 @@ export class ShoppingListSessionService {
           quantity: isIngredient ? quantity : 1,
           checked: false,
           picked_up: false,
+          meal_done: false,
           item_type: isIngredient ? 'ingredient' : 'product',
         });
       }
@@ -248,6 +249,7 @@ export class ShoppingListSessionService {
           quantity: 1,
           checked: false,
           picked_up: false,
+          meal_done: false,
           item_type: 'meal',
           recipe_url: meal.recipeUrl ?? null,
         });
@@ -336,7 +338,8 @@ export class ShoppingListSessionService {
       .from('shopping_list_items')
       .update({ picked_up: false })
       .eq('household_id', this.householdService.householdId)
-      .eq('shopping_list_id', id);
+      .eq('shopping_list_id', id)
+      .neq('item_type', 'meal');
 
     if (itemsError) {
       throw itemsError;
@@ -360,6 +363,39 @@ export class ShoppingListSessionService {
 
     if (error) {
       throw error;
+    }
+
+    this.refresh();
+    this.items.invalidate();
+  }
+
+  async deferItemToFollowUpList(sourceListId: number, itemId: number): Promise<void> {
+    const session = await this.loadSessionById(sourceListId);
+    if (session?.id === undefined || session.status !== 'shopping') {
+      throw new Error('Seules les listes en magasin permettent de reporter un article.');
+    }
+
+    const item = await this.fetchItemById(itemId);
+    if (!item || item.shoppingListId !== sourceListId) {
+      throw new Error('Article introuvable sur cette liste.');
+    }
+
+    if (item.itemType === 'meal') {
+      throw new Error('Les repas ne peuvent pas être reportés de cette façon.');
+    }
+
+    const followUpListId = await this.ensureFollowUpList(session as ShoppingList & { id: number });
+    await this.insertFollowUpItems(followUpListId, [item]);
+
+    const { error: deleteError } = await this.supabase.supabase
+      .from('shopping_list_items')
+      .delete()
+      .eq('household_id', this.householdService.householdId)
+      .eq('id', itemId)
+      .eq('shopping_list_id', sourceListId);
+
+    if (deleteError) {
+      throw deleteError;
     }
 
     this.refresh();
@@ -540,17 +576,20 @@ export class ShoppingListSessionService {
     }
 
     if (followUpItems.length > 0) {
-      await this.createFollowUpSession({ ...session, id: sessionId }, followUpItems);
+      const followUpListId = await this.ensureFollowUpList({ ...session, id: sessionId });
+      await this.insertFollowUpItems(followUpListId, followUpItems);
     }
 
     this.refresh();
     this.items.invalidate();
   }
 
-  private async createFollowUpSession(
-    sourceSession: ShoppingList & { id: number },
-    items: ShoppingListItem[],
-  ): Promise<void> {
+  private async ensureFollowUpList(sourceSession: ShoppingList & { id: number }): Promise<number> {
+    const existingId = await this.findFollowUpListId(sourceSession.id);
+    if (existingId !== undefined) {
+      return existingId;
+    }
+
     const userId = this.supabase.userId;
     const householdId = this.householdService.householdId;
     const createdAt = Date.now();
@@ -569,6 +608,7 @@ export class ShoppingListSessionService {
         name: listName,
         created_at: createdAt,
         status: 'preparing',
+        continued_from_list_id: sourceSession.id,
       })
       .select('id')
       .single();
@@ -577,36 +617,87 @@ export class ShoppingListSessionService {
       throw listError ?? new Error('Impossible de créer la liste de suivi');
     }
 
-    const listId = Number(listRow['id']);
+    return Number(listRow['id']);
+  }
 
-    if (items.length > 0) {
-      const { error: itemsError } = await this.supabase.supabase.from('shopping_list_items').insert(
-        items.map((item) => ({
-          user_id: userId,
-          household_id: householdId,
-          shopping_list_id: listId,
-          category_name: item.categoryName,
-          category_order: item.categoryOrder,
-          product_name: item.productName,
-          product_order: item.productOrder,
-          quantity: item.quantity,
-          checked: true,
-          picked_up: false,
-          item_type: item.itemType,
-          recipe_url: item.recipeUrl ?? null,
-        })),
-      );
+  private async findFollowUpListId(sourceListId: number): Promise<number | undefined> {
+    const { data, error } = await this.supabase.supabase
+      .from('shopping_lists')
+      .select('id')
+      .eq('household_id', this.householdService.householdId)
+      .eq('continued_from_list_id', sourceListId)
+      .in('status', ['preparing', 'shopping'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-      if (itemsError) {
-        throw itemsError;
-      }
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
+      return undefined;
+    }
+
+    return Number(data['id']);
+  }
+
+  private async insertFollowUpItems(listId: number, items: ShoppingListItem[]): Promise<void> {
+    if (items.length === 0) {
+      return;
+    }
+
+    const userId = this.supabase.userId;
+    const householdId = this.householdService.householdId;
+
+    const { error: itemsError } = await this.supabase.supabase.from('shopping_list_items').insert(
+      items.map((item) => ({
+        user_id: userId,
+        household_id: householdId,
+        shopping_list_id: listId,
+        category_name: item.categoryName,
+        category_order: item.categoryOrder,
+        product_name: item.productName,
+        product_order: item.productOrder,
+        quantity: item.quantity,
+        checked: true,
+        picked_up: false,
+        meal_done: item.mealDone,
+        item_type: item.itemType,
+        recipe_url: item.recipeUrl ?? null,
+      })),
+    );
+
+    if (itemsError) {
+      throw itemsError;
     }
   }
 
+  private async fetchItemById(itemId: number): Promise<ShoppingListItem | undefined> {
+    const { data, error } = await this.supabase.supabase
+      .from('shopping_list_items')
+      .select(
+        'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, meal_done, item_type, recipe_url',
+      )
+      .eq('household_id', this.householdService.householdId)
+      .eq('id', itemId)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return data ? mapSupabaseShoppingListItem(data) : undefined;
+  }
+
   private async buildFollowUpItems(listId: number): Promise<ShoppingListItem[]> {
-    const unpickedItems = await this.fetchUnpickedShoppingItems(listId);
+    const unpickedNonMeals = await this.fetchUnpickedShoppingItems(listId);
+
+    if (unpickedNonMeals.length === 0) {
+      return [];
+    }
+
     const meals = await this.fetchMealsFromSession(listId);
-    const unpickedNonMeals = unpickedItems.filter((item) => item.itemType !== 'meal');
 
     return [...unpickedNonMeals, ...meals].sort(
       (a, b) => a.categoryOrder - b.categoryOrder || a.productOrder - b.productOrder,
@@ -617,12 +708,12 @@ export class ShoppingListSessionService {
     const { data, error } = await this.supabase.supabase
       .from('shopping_list_items')
       .select(
-        'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, item_type, recipe_url',
+        'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, meal_done, item_type, recipe_url',
       )
       .eq('household_id', this.householdService.householdId)
       .eq('shopping_list_id', listId)
-      .eq('checked', true)
       .eq('picked_up', false)
+      .neq('item_type', 'meal')
       .order('category_order')
       .order('product_order');
 
@@ -630,14 +721,16 @@ export class ShoppingListSessionService {
       throw error;
     }
 
-    return (data ?? []).map(mapSupabaseShoppingListItem);
+    return (data ?? [])
+      .map(mapSupabaseShoppingListItem)
+      .filter((item) => item.itemType === 'ingredient' || item.checked);
   }
 
   private async fetchMealsFromSession(listId: number): Promise<ShoppingListItem[]> {
     const { data, error } = await this.supabase.supabase
       .from('shopping_list_items')
       .select(
-        'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, item_type, recipe_url',
+        'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, meal_done, item_type, recipe_url',
       )
       .eq('household_id', this.householdService.householdId)
       .eq('shopping_list_id', listId)

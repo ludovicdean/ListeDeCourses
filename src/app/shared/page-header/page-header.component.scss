@@ -9,6 +9,12 @@
   background: var(--dev-gradient-header) !important;
   color: #fff;
 
+  &--layout-pinned {
+    position: relative;
+    top: auto;
+    flex-shrink: 0;
+  }
+
   --mat-toolbar-container-background-color: transparent;
   --mat-toolbar-container-text-color: #fff;
 }

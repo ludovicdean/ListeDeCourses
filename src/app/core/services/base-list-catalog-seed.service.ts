@@ -1,12 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 
-import { BASE_LIST_SEED } from '@core/data/base-list.seed';
+import { GENERIC_WEEKLY_LIST_SEED } from '@core/data/generic-weekly-list.seed';
 import {
   INGREDIENTS_CATEGORY_NAME,
   INGREDIENTS_CATEGORY_ORDER,
   MEALS_CATEGORY_NAME,
   MEALS_CATEGORY_ORDER,
 } from '@core/constants/special-categories';
+import { environment } from '../../../environments/environment';
 import { BaseListTypeService } from './base-list-type.service';
 import { HouseholdService } from './household.service';
 import { SupabaseService } from './supabase.service';
@@ -20,6 +21,11 @@ export class BaseListCatalogSeedService {
   async ensureWeeklyCatalogIfEmpty(): Promise<void> {
     const userId = this.supabase.userId;
     const householdId = this.householdService.householdId;
+
+    if (environment.seedExemptHouseholdIds.includes(householdId)) {
+      return;
+    }
+
     const weeklyListTypeId = await this.listTypes.getWeeklyListTypeId();
 
     const { count } = await this.supabase.supabase
@@ -34,7 +40,7 @@ export class BaseListCatalogSeedService {
       return;
     }
 
-    for (const [categoryOrder, categorySeed] of BASE_LIST_SEED.entries()) {
+    for (const [categoryOrder, categorySeed] of GENERIC_WEEKLY_LIST_SEED.entries()) {
       const { data: category, error: categoryError } = await this.supabase.supabase
         .from('base_categories')
         .insert({

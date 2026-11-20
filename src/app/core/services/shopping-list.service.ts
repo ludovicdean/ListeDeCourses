@@ -49,6 +49,10 @@ export class ShoppingListService {
     return this.items.getMealsForList(listId);
   }
 
+  getRecentHubMeals(listTypeId: number): Observable<ShoppingListItem[]> {
+    return this.items.getRecentHubMeals(listTypeId);
+  }
+
   ensureSessionNames(): Promise<void> {
     return this.sessions.ensureSessionNames();
   }
@@ -79,13 +83,21 @@ export class ShoppingListService {
 
   updateItem(
     id: number,
-    changes: Partial<Pick<ShoppingListItem, 'quantity' | 'checked' | 'pickedUp'>>,
+    changes: Partial<Pick<ShoppingListItem, 'quantity' | 'checked' | 'pickedUp' | 'mealDone'>>,
   ): Promise<void> {
     return this.items.updateItem(id, changes);
   }
 
+  reloadGroupedItems(): void {
+    this.items.invalidate();
+  }
+
   validateList(id: number): Promise<void> {
     return this.sessions.validateList(id);
+  }
+
+  deferItemToFollowUpList(sourceListId: number, itemId: number): Promise<void> {
+    return this.sessions.deferItemToFollowUpList(sourceListId, itemId);
   }
 
   reopenForEditing(id: number): Promise<void> {

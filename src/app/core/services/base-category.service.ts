@@ -13,6 +13,27 @@ export class BaseCategoryService {
   private readonly householdService = inject(HouseholdService);
   private readonly refresh$ = new BehaviorSubject<void>(undefined);
 
+  /** Catégories pouvant recevoir un produit de base (hors Repas). */
+  getProductAssignableCategories(listTypeId: number): Observable<BaseCategory[]> {
+    return this.refresh$.pipe(
+      switchMap(async () => {
+        const { data, error } = await this.supabase.supabase
+          .from('base_categories')
+          .select('id, list_type_id, name, order_index, type')
+          .eq('household_id', this.householdService.householdId)
+          .eq('list_type_id', listTypeId)
+          .in('type', ['standard', 'ingredients'])
+          .order('order_index');
+
+        if (error) {
+          throw error;
+        }
+
+        return (data ?? []).map(mapSupabaseBaseCategory);
+      }),
+    );
+  }
+
   getStandardCategories(listTypeId: number): Observable<BaseCategory[]> {
     return this.refresh$.pipe(
       switchMap(async () => {

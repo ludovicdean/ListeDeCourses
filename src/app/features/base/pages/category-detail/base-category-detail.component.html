@@ -26,6 +26,14 @@
             <mat-list-item>
               <span matListItemTitle>{{ product.name }}</span>
               <span matListItemMeta class="actions">
+                <button
+                  mat-icon-button
+                  class="touch-target"
+                  aria-label="Déplacer vers une autre catégorie"
+                  (click)="openMoveDialog(product)"
+                >
+                  <mat-icon>drive_file_move</mat-icon>
+                </button>
                 <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(product)">
                   <mat-icon>edit</mat-icon>
                 </button>

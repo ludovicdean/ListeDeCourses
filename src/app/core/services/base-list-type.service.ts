@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
-import { DEFAULT_LIST_TYPES } from '@core/constants/list-type.config';
+import { canDisableListType, DEFAULT_LIST_TYPES } from '@core/constants/list-type.config';
 import { mapSupabaseBaseListType } from '@core/database/supabase-mapper';
 import type { BaseListType } from '@core/models/base-list-type.model';
 import { HouseholdService } from './household.service';
@@ -22,7 +22,7 @@ export class BaseListTypeService {
       switchMap(async () => {
         const { data, error } = await this.supabase.supabase
           .from('base_list_types')
-          .select('id, name, order_index, has_meal_categories')
+          .select('id, name, order_index, has_meal_categories, is_enabled')
           .eq('id', id)
           .eq('household_id', this.householdService.householdId)
           .maybeSingle();
@@ -58,11 +58,45 @@ export class BaseListTypeService {
         name: listType.name,
         order_index: listType.order,
         has_meal_categories: listType.hasMealCategories,
+        is_enabled: true,
       });
 
       if (error) {
         throw error;
       }
+    }
+
+    this.refresh();
+  }
+
+  async setEnabled(listTypeId: number, enabled: boolean): Promise<void> {
+    const { data: row, error: fetchError } = await this.supabase.supabase
+      .from('base_list_types')
+      .select('id, name')
+      .eq('id', listTypeId)
+      .eq('household_id', this.householdService.householdId)
+      .maybeSingle();
+
+    if (fetchError) {
+      throw fetchError;
+    }
+
+    if (!row) {
+      throw new Error('LIST_TYPE_NOT_FOUND');
+    }
+
+    if (!enabled && !canDisableListType(String(row['name']))) {
+      throw new Error('LIST_TYPE_CANNOT_DISABLE');
+    }
+
+    const { error } = await this.supabase.supabase
+      .from('base_list_types')
+      .update({ is_enabled: enabled })
+      .eq('id', listTypeId)
+      .eq('household_id', this.householdService.householdId);
+
+    if (error) {
+      throw error;
     }
 
     this.refresh();
@@ -92,7 +126,7 @@ export class BaseListTypeService {
   private async fetchListTypes(): Promise<BaseListType[]> {
     const { data, error } = await this.supabase.supabase
       .from('base_list_types')
-      .select('id, name, order_index, has_meal_categories')
+      .select('id, name, order_index, has_meal_categories, is_enabled')
       .eq('household_id', this.householdService.householdId)
       .order('order_index');
 

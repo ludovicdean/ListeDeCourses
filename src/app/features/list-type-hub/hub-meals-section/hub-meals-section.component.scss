@@ -1,0 +1,56 @@
+.category-section--meals {
+  margin: 20px 8px 12px;
+  padding: 12px 0 8px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--dev-accent-light) 0%, #fde68a 100%);
+  border: 2px solid var(--dev-accent);
+  box-shadow: var(--dev-shadow-accent);
+
+  .category-header {
+    padding-right: 12px;
+    background: transparent;
+  }
+
+  .category-title {
+    margin-left: 12px;
+    color: var(--dev-ink);
+    font-size: 1.05rem;
+    opacity: 1;
+  }
+
+  mat-list {
+    background: transparent;
+  }
+}
+
+.category-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.meal-list-item {
+  --mat-list-list-item-leading-icon-start-space: 16px;
+  --mat-list-list-item-leading-icon-end-space: 12px;
+}
+
+.meal-item__name {
+  font-weight: 500;
+}
+
+.meal-item__name--done {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.meal-item__recipe {
+  font-size: 0.875rem;
+  color: var(--dev-accent-hover);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

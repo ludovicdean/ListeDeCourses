@@ -35,7 +35,7 @@ export class HomeComponent implements OnInit {
   protected readonly cards = toSignal(
     this.baseListTypeService.listTypes$.pipe(
       switchMap((listTypes) => {
-        const types = listTypes.filter((type) => type.id !== undefined);
+        const types = listTypes.filter((type) => type.id !== undefined && type.enabled);
 
         if (types.length === 0) {
           return of([]);

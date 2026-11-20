@@ -16,6 +16,10 @@
       </mat-card-content>
     </mat-card>
 
+    @if (type.hasMealCategories && vm().hubMeals.length > 0) {
+      <app-hub-meals-section [meals]="vm().hubMeals" />
+    }
+
     <section class="sessions">
       <h2>Courses en cours ({{ vm().activeSessions.length }})</h2>
 

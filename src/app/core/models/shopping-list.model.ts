@@ -27,10 +27,16 @@ export interface ShoppingListItem {
   quantity: number;
   checked: boolean;
   pickedUp: boolean;
+  /** Repas marqué comme réalisé (hub / suivi hebdo). */
+  mealDone: boolean;
   itemType: ShoppingListItemType;
   recipeUrl?: string;
 }
 
 export function isMealItem(item: ShoppingListItem): boolean {
   return item.itemType === 'meal' || item.categoryName === MEALS_CATEGORY_NAME;
+}
+
+export function isMealDone(item: ShoppingListItem): boolean {
+  return isMealItem(item) && item.mealDone;
 }

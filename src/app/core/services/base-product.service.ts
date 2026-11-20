@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
 import { mapSupabaseBaseProduct } from '@core/database/supabase-mapper';
+import type { BaseCategoryType } from '@core/models/base-category.model';
 import type { BaseProduct, BaseProductInput } from '@core/models/base-product.model';
 import { HouseholdService } from './household.service';
 import { SupabaseService } from './supabase.service';
@@ -53,6 +54,79 @@ export class BaseProductService {
     return Number(data['id']);
   }
 
+  async moveToCategory(productId: number, targetCategoryId: number): Promise<void> {
+    const { data: productRow, error: productError } = await this.supabase.supabase
+      .from('base_products')
+      .select('id, category_id')
+      .eq('household_id', this.householdService.householdId)
+      .eq('id', productId)
+      .maybeSingle();
+
+    if (productError) {
+      throw productError;
+    }
+
+    if (!productRow) {
+      throw new Error('PRODUCT_NOT_FOUND');
+    }
+
+    const currentCategoryId = Number(productRow['category_id']);
+    if (currentCategoryId === targetCategoryId) {
+      return;
+    }
+
+    const { data: categories, error: categoriesError } = await this.supabase.supabase
+      .from('base_categories')
+      .select('id, list_type_id, type')
+      .eq('household_id', this.householdService.householdId)
+      .in('id', [currentCategoryId, targetCategoryId]);
+
+    if (categoriesError) {
+      throw categoriesError;
+    }
+
+    const categoryById = new Map(
+      (categories ?? []).map((row) => [Number(row['id']), row as { list_type_id: number; type: BaseCategoryType }]),
+    );
+    const currentCategory = categoryById.get(currentCategoryId);
+    const targetCategory = categoryById.get(targetCategoryId);
+
+    if (!currentCategory || !targetCategory) {
+      throw new Error('CATEGORY_NOT_FOUND');
+    }
+
+    if (Number(currentCategory.list_type_id) !== Number(targetCategory.list_type_id)) {
+      throw new Error('CATEGORY_LIST_TYPE_MISMATCH');
+    }
+
+    if (targetCategory.type === 'meals') {
+      throw new Error('CATEGORY_NOT_ASSIGNABLE');
+    }
+
+    const order = await this.getNextOrder(targetCategoryId);
+    const changes: Partial<BaseProductInput> = {
+      categoryId: targetCategoryId,
+      order,
+    };
+
+    if (targetCategory.type === 'standard') {
+      changes.quantity = undefined;
+    } else if (targetCategory.type === 'ingredients') {
+      const { data: fullProduct } = await this.supabase.supabase
+        .from('base_products')
+        .select('quantity')
+        .eq('id', productId)
+        .maybeSingle();
+
+      const quantity = fullProduct?.['quantity'];
+      if (quantity === null || quantity === undefined) {
+        changes.quantity = 1;
+      }
+    }
+
+    await this.update(productId, changes);
+  }
+
   async update(id: number, changes: Partial<BaseProductInput>): Promise<void> {
     const payload: Record<string, unknown> = {};
     if (changes.categoryId !== undefined) {
@@ -61,7 +135,7 @@ export class BaseProductService {
     if (changes.name !== undefined) {
       payload['name'] = changes.name;
     }
-    if (changes.quantity !== undefined) {
+    if ('quantity' in changes) {
       payload['quantity'] = changes.quantity ?? null;
     }
     if (changes.order !== undefined) {

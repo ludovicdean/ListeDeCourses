@@ -35,6 +35,32 @@
 
     <mat-card class="section">
       <mat-card-header>
+        <mat-card-title>Types de listes</mat-card-title>
+        <mat-card-subtitle>
+          Choisissez les listes affichées sur l'accueil pour tout le foyer.
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        @for (type of listTypeSettings(); track type.id) {
+          <div class="list-type-row">
+            <mat-icon class="list-type-icon" aria-hidden="true">{{ type.meta.icon }}</mat-icon>
+            <div class="list-type-text">
+              <p class="list-type-name">{{ type.name }}</p>
+              <p class="list-type-desc">{{ type.meta.description }}</p>
+            </div>
+            <mat-slide-toggle
+              [checked]="type.enabled"
+              [disabled]="!type.canDisable || togglingListTypeId() === type.id"
+              [attr.aria-label]="'Activer ' + type.name"
+              (change)="onListTypeEnabledChange(type.id, $event.checked)"
+            />
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card class="section">
+      <mat-card-header>
         <mat-card-title>Membres</mat-card-title>
       </mat-card-header>
       <mat-card-content>

@@ -3,6 +3,7 @@ export interface BaseListSeedCategory {
   products: string[];
 }
 
+/** Modèle personnel (archive locale). Le seed auto utilise `generic-weekly-list.seed.ts`. */
 export const BASE_LIST_SEED: BaseListSeedCategory[] = [
   {
     name: 'Fruits et légumes',

@@ -1,21 +1,30 @@
 import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
+import { BehaviorSubject, catchError, from, type Observable, of, switchMap } from 'rxjs';
 
 import {
   INGREDIENTS_CATEGORY_NAME,
   INGREDIENTS_CATEGORY_ORDER,
   MEALS_CATEGORY_NAME,
   MEALS_CATEGORY_ORDER,
+  PICKED_IN_STORE_CATEGORY_NAME,
+  PICKED_IN_STORE_CATEGORY_ORDER,
 } from '@core/constants/special-categories';
 import {
   mapSupabaseBaseMeal,
+  mapSupabaseShoppingList,
   mapSupabaseShoppingListItem,
 } from '@core/database/supabase-mapper';
-import type {
-  ShoppingListCategoryGroup,
-  ShoppingListItem,
-  ShoppingListStatus,
+import { HUB_RECENT_SESSIONS_MEAL_LIMIT } from '@core/models/shopping-list-hub.model';
+import {
+  type ShoppingList,
+  type ShoppingListCategoryGroup,
+  type ShoppingListItem,
+  type ShoppingListStatus,
 } from '@core/models/shopping-list.model';
+import { extractSessionName } from '@core/utils/session-name.utils';
+
+const SHOPPING_LIST_ITEM_SELECT =
+  'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, meal_done, item_type, recipe_url';
 import { HouseholdService } from './household.service';
 import { SupabaseService } from './supabase.service';
 
@@ -30,84 +39,103 @@ export class ShoppingListItemService {
     statusOverride?: ShoppingListStatus,
   ): Observable<ShoppingListCategoryGroup[]> {
     return this.refresh$.pipe(
-      switchMap(async () => {
-        const householdId = this.householdService.householdId;
+      switchMap(() =>
+        from(this.fetchGroupedItemsForList(listId, statusOverride)).pipe(
+          catchError((error) => {
+            console.error('Impossible de charger les articles de la liste', error);
+            return of([]);
+          }),
+        ),
+      ),
+    );
+  }
 
-        const { data: listRow, error: listError } = await this.supabase.supabase
-          .from('shopping_lists')
-          .select('list_type_id, status')
-          .eq('household_id', householdId)
-          .eq('id', listId)
-          .maybeSingle();
+  private async fetchGroupedItemsForList(
+    listId: number,
+    statusOverride?: ShoppingListStatus,
+  ): Promise<ShoppingListCategoryGroup[]> {
+    const householdId = this.householdService.householdId;
 
-        if (listError) {
-          throw listError;
-        }
+    const { data: listRow, error: listError } = await this.supabase.supabase
+      .from('shopping_lists')
+      .select('list_type_id, status')
+      .eq('household_id', householdId)
+      .eq('id', listId)
+      .maybeSingle();
 
-        let hasMealCategories = false;
-        if (listRow) {
-          const { data: listTypeRow, error: listTypeError } = await this.supabase.supabase
-            .from('base_list_types')
-            .select('has_meal_categories')
-            .eq('household_id', householdId)
-            .eq('id', listRow['list_type_id'])
-            .maybeSingle();
+    if (listError) {
+      throw listError;
+    }
 
-          if (listTypeError) {
-            throw listTypeError;
-          }
+    let hasMealCategories = false;
+    if (listRow) {
+      const { data: listTypeRow, error: listTypeError } = await this.supabase.supabase
+        .from('base_list_types')
+        .select('has_meal_categories')
+        .eq('household_id', householdId)
+        .eq('id', listRow['list_type_id'])
+        .maybeSingle();
 
-          hasMealCategories = Boolean(listTypeRow?.['has_meal_categories']);
-        }
+      if (listTypeError) {
+        throw listTypeError;
+      }
 
-        const status = statusOverride ?? (listRow ? (String(listRow['status']) as ShoppingListStatus) : undefined);
+      hasMealCategories = Boolean(listTypeRow?.['has_meal_categories']);
+    }
 
-        let query = this.supabase.supabase
-          .from('shopping_list_items')
-          .select(
-            'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, item_type, recipe_url',
-          )
-          .eq('household_id', householdId)
-          .eq('shopping_list_id', listId);
+    const status = statusOverride ?? (listRow ? (String(listRow['status']) as ShoppingListStatus) : undefined);
 
-        if (status === 'shopping' || status === 'completed') {
-          query = query.or('checked.eq.true,item_type.eq.ingredient,item_type.eq.meal');
-        }
+    let query = this.supabase.supabase
+      .from('shopping_list_items')
+      .select(SHOPPING_LIST_ITEM_SELECT)
+      .eq('household_id', householdId)
+      .eq('shopping_list_id', listId);
 
-        const { data: itemRows, error: itemsError } = await query
-          .order('category_order')
-          .order('product_order');
+    if (status === 'shopping' || status === 'completed') {
+      query = query.or('checked.eq.true,item_type.eq.ingredient,item_type.eq.meal');
+    }
 
-        if (itemsError) {
-          throw itemsError;
-        }
+    const { data: itemRows, error: itemsError } = await query
+      .order('category_order')
+      .order('product_order');
 
-        const items = (itemRows ?? []).map(mapSupabaseShoppingListItem);
-        const groups = new Map<string, ShoppingListCategoryGroup>();
+    if (itemsError) {
+      throw itemsError;
+    }
 
-        for (const item of items) {
-          if (item.itemType === 'meal' || item.categoryName === MEALS_CATEGORY_NAME) {
-            continue;
-          }
+    const items = (itemRows ?? []).map(mapSupabaseShoppingListItem);
+    const groups = new Map<string, ShoppingListCategoryGroup>();
 
-          let group = groups.get(item.categoryName);
-          if (!group) {
-            group = {
-              categoryName: item.categoryName,
-              categoryOrder: item.categoryOrder,
-              items: [],
-            };
-            groups.set(item.categoryName, group);
-          }
-          group.items.push(item);
-        }
+    for (const item of items) {
+      if (item.itemType === 'meal' || item.categoryName === MEALS_CATEGORY_NAME) {
+        continue;
+      }
 
-        return this.mergeSpecialCategoryGroups(
-          groups,
-          status as ShoppingListStatus,
-          hasMealCategories,
-        );
-      }),
+      let group = groups.get(item.categoryName);
+      if (!group) {
+        group = {
+          categoryName: item.categoryName,
+          categoryOrder: item.categoryOrder,
+          items: [],
+        };
+        groups.set(item.categoryName, group);
+      }
+      group.items.push(item);
+    }
+
+    if (status === 'shopping') {
+      return this.buildShoppingStoreGroups(groups);
+    }
+
+    return this.mergeSpecialCategoryGroups(groups, status as ShoppingListStatus, hasMealCategories);
+  }
+
+  getRecentHubMeals(
+    listTypeId: number,
+    sessionLimit = HUB_RECENT_SESSIONS_MEAL_LIMIT,
+  ): Observable<ShoppingListItem[]> {
+    return this.refresh$.pipe(
+      switchMap(() => this.fetchRecentHubMeals(listTypeId, sessionLimit)),
     );
   }
 
@@ -136,7 +164,7 @@ export class ShoppingListItemService {
         const { data: mealRows, error: mealsError } = await this.supabase.supabase
           .from('shopping_list_items')
           .select(
-            'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, item_type, recipe_url',
+            SHOPPING_LIST_ITEM_SELECT,
           )
           .eq('household_id', householdId)
           .eq('shopping_list_id', listId)
@@ -203,6 +231,7 @@ export class ShoppingListItemService {
           quantity: 1,
           checked: false,
           pickedUp: false,
+          mealDone: false,
           itemType: 'meal' as const,
           recipeUrl: meal.recipeUrl,
         }));
@@ -226,6 +255,7 @@ export class ShoppingListItemService {
         quantity,
         checked: false,
         picked_up: false,
+        meal_done: false,
         item_type: 'ingredient',
       })
       .select('id')
@@ -255,6 +285,7 @@ export class ShoppingListItemService {
         quantity: 1,
         checked: false,
         picked_up: false,
+        meal_done: false,
         item_type: 'meal',
         recipe_url: recipeUrl ?? null,
       })
@@ -272,7 +303,7 @@ export class ShoppingListItemService {
   async updateIngredientItem(id: number, name: string, quantity: number): Promise<void> {
     const { error } = await this.supabase.supabase
       .from('shopping_list_items')
-      .update({ product_name: name, quantity })
+      .update({ product_name: name, quantity, checked: quantity > 0 })
       .eq('household_id', this.householdService.householdId)
       .eq('id', id);
 
@@ -298,6 +329,27 @@ export class ShoppingListItemService {
   }
 
   async deleteItem(id: number): Promise<void> {
+    const { data: row, error: fetchError } = await this.supabase.supabase
+      .from('shopping_list_items')
+      .select('item_type, category_name, meal_done')
+      .eq('household_id', this.householdService.householdId)
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchError) {
+      throw fetchError;
+    }
+
+    if (!row) {
+      return;
+    }
+
+    const isMeal =
+      row['item_type'] === 'meal' || row['category_name'] === MEALS_CATEGORY_NAME;
+    if (isMeal && !row['meal_done']) {
+      throw new Error('MEAL_DELETE_NOT_DONE');
+    }
+
     const { error } = await this.supabase.supabase
       .from('shopping_list_items')
       .delete()
@@ -313,7 +365,7 @@ export class ShoppingListItemService {
 
   async updateItem(
     id: number,
-    changes: Partial<Pick<ShoppingListItem, 'quantity' | 'checked' | 'pickedUp'>>,
+    changes: Partial<Pick<ShoppingListItem, 'quantity' | 'checked' | 'pickedUp' | 'mealDone'>>,
   ): Promise<void> {
     const payload: Record<string, unknown> = {};
     if (changes.quantity !== undefined) {
@@ -324,6 +376,9 @@ export class ShoppingListItemService {
     }
     if (changes.pickedUp !== undefined) {
       payload['picked_up'] = changes.pickedUp;
+    }
+    if (changes.mealDone !== undefined) {
+      payload['meal_done'] = changes.mealDone;
     }
 
     if (Object.keys(payload).length === 0) {
@@ -341,6 +396,61 @@ export class ShoppingListItemService {
     }
 
     this.refresh();
+  }
+
+  private buildShoppingStoreGroups(
+    groups: Map<string, ShoppingListCategoryGroup>,
+  ): ShoppingListCategoryGroup[] {
+    const pickedItems: ShoppingListItem[] = [];
+    const standard: ShoppingListCategoryGroup[] = [];
+    let ingredientsUnpicked: ShoppingListItem[] = [];
+    let ingredientsOrder = INGREDIENTS_CATEGORY_ORDER;
+
+    for (const group of groups.values()) {
+      if (group.categoryName === MEALS_CATEGORY_NAME) {
+        continue;
+      }
+
+      const unpicked = group.items.filter((item) => !item.pickedUp);
+      const picked = group.items.filter((item) => item.pickedUp);
+      pickedItems.push(...picked);
+
+      if (group.categoryName === INGREDIENTS_CATEGORY_NAME) {
+        ingredientsOrder = group.categoryOrder;
+        ingredientsUnpicked = unpicked;
+      } else if (unpicked.length > 0) {
+        standard.push({
+          categoryName: group.categoryName,
+          categoryOrder: group.categoryOrder,
+          items: unpicked,
+        });
+      }
+    }
+
+    standard.sort((a, b) => a.categoryOrder - b.categoryOrder);
+
+    const result = [...standard];
+
+    if (ingredientsUnpicked.length > 0) {
+      result.push({
+        categoryName: INGREDIENTS_CATEGORY_NAME,
+        categoryOrder: ingredientsOrder,
+        items: ingredientsUnpicked,
+      });
+    }
+
+    if (pickedItems.length > 0) {
+      pickedItems.sort(
+        (a, b) => a.categoryOrder - b.categoryOrder || a.productOrder - b.productOrder,
+      );
+      result.push({
+        categoryName: PICKED_IN_STORE_CATEGORY_NAME,
+        categoryOrder: PICKED_IN_STORE_CATEGORY_ORDER,
+        items: pickedItems,
+      });
+    }
+
+    return result;
   }
 
   private mergeSpecialCategoryGroups(
@@ -396,6 +506,105 @@ export class ShoppingListItemService {
 
   invalidate(): void {
     this.refresh$.next();
+  }
+
+  private async fetchRecentHubMeals(
+    listTypeId: number,
+    sessionLimit: number,
+  ): Promise<ShoppingListItem[]> {
+    if (!Number.isFinite(listTypeId) || listTypeId <= 0) {
+      return [];
+    }
+
+    const householdId = this.householdService.householdId;
+
+    const { data: listRows, error: listsError } = await this.supabase.supabase
+      .from('shopping_lists')
+      .select('id, list_type_id, name, created_at, status')
+      .eq('household_id', householdId)
+      .eq('list_type_id', listTypeId)
+      .order('created_at', { ascending: false })
+      .limit(sessionLimit);
+
+    if (listsError) {
+      throw listsError;
+    }
+
+    const sessions: ShoppingList[] = (listRows ?? []).map((row) => {
+      const mapped = mapSupabaseShoppingList(row);
+      return {
+        ...mapped,
+        name: extractSessionName(mapped),
+        status: this.normalizeListStatus(mapped.status),
+      };
+    });
+
+    const listIds = sessions
+      .filter((session) => session.id !== undefined)
+      .map((session) => session.id!);
+
+    if (listIds.length === 0) {
+      return [];
+    }
+
+    const { data: mealRows, error: mealsError } = await this.supabase.supabase
+      .from('shopping_list_items')
+      .select(
+        SHOPPING_LIST_ITEM_SELECT,
+      )
+      .eq('household_id', householdId)
+      .eq('item_type', 'meal')
+      .in('shopping_list_id', listIds)
+      .order('product_order');
+
+    if (mealsError) {
+      throw mealsError;
+    }
+
+    const mealsByListId = new Map<number, ShoppingListItem[]>();
+    for (const row of mealRows ?? []) {
+      const meal = mapSupabaseShoppingListItem(row);
+      const listId = meal.shoppingListId;
+      const bucket = mealsByListId.get(listId);
+      if (bucket) {
+        bucket.push(meal);
+      } else {
+        mealsByListId.set(listId, [meal]);
+      }
+    }
+
+    const meals = sessions
+      .filter((session): session is ShoppingList & { id: number } => session.id !== undefined)
+      .flatMap((session) => mealsByListId.get(session.id) ?? []);
+
+    return this.distinctAndSortHubMeals(meals);
+  }
+
+  private distinctAndSortHubMeals(meals: ShoppingListItem[]): ShoppingListItem[] {
+    const seen = new Set<string>();
+    const distinct: ShoppingListItem[] = [];
+
+    for (const meal of meals) {
+      const key = `${meal.productName.trim().toLocaleLowerCase('fr')}\0${meal.mealDone}`;
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      distinct.push(meal);
+    }
+
+    return distinct.sort((a, b) =>
+      a.productName.localeCompare(b.productName, 'fr', { sensitivity: 'base' }),
+    );
+  }
+
+  private normalizeListStatus(status: ShoppingListStatus | undefined): ShoppingListStatus {
+    if (status === 'shopping' || status === 'completed' || status === 'preparing') {
+      return status;
+    }
+
+    return 'preparing';
   }
 
   private refresh(): void {

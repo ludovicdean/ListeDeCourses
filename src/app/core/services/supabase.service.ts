@@ -2,12 +2,14 @@ import { Injectable } from '@angular/core';
 import { createClient, type SupabaseClient, type Session } from '@supabase/supabase-js';
 import { BehaviorSubject, type Observable } from 'rxjs';
 
+import { resolveSupabaseUrlForBrowser } from '@core/utils/supabase-url.utils';
+
 import { environment } from '../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
   private readonly client: SupabaseClient = createClient(
-    environment.supabaseUrl,
+    resolveSupabaseUrlForBrowser(environment.supabaseUrl),
     environment.supabaseAnonKey,
     {
       auth: {

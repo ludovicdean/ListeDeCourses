@@ -162,13 +162,16 @@ export class HouseholdService {
       throw new Error('Cette personne est déjà membre du foyer.');
     }
 
-    const { error } = await this.supabase.supabase.from('household_invites').insert({
-      household_id: householdId,
-      email: normalizedEmail,
-      invited_by: this.supabase.userId,
-      status: 'pending',
-      created_at: Date.now(),
-    });
+    const { error } = await this.supabase.supabase.from('household_invites').upsert(
+      {
+        household_id: householdId,
+        email: normalizedEmail,
+        invited_by: this.supabase.userId,
+        status: 'pending',
+        created_at: Date.now(),
+      },
+      { onConflict: 'household_id,email' },
+    );
 
     if (error) {
       throw new Error(error.message ?? "Impossible d'envoyer l'invitation.");
@@ -234,6 +237,18 @@ export class HouseholdService {
       throw new Error(
         'Impossible de retirer ce membre. Exécutez le script SQL 005-household-management.sql dans Supabase.',
       );
+    }
+
+    if (member.email) {
+      const { error: inviteError } = await this.supabase.supabase
+        .from('household_invites')
+        .delete()
+        .eq('household_id', this.requireHouseholdId())
+        .ilike('email', member.email);
+
+      if (inviteError) {
+        throw new Error(inviteError.message ?? "Impossible de supprimer l'invitation associée.");
+      }
     }
   }
 

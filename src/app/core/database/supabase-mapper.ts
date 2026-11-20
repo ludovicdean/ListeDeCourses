@@ -10,6 +10,7 @@ export function mapSupabaseBaseListType(row: Record<string, unknown>): BaseListT
     name: String(row['name']),
     order: Number(row['order_index']),
     hasMealCategories: Boolean(row['has_meal_categories']),
+    enabled: row['is_enabled'] === undefined ? true : Boolean(row['is_enabled']),
   };
 }
 
@@ -83,6 +84,7 @@ export function mapSupabaseShoppingListItem(row: Record<string, unknown>): Shopp
     quantity: Number(row['quantity']),
     checked: Boolean(row['checked']),
     pickedUp: Boolean(row['picked_up']),
+    mealDone: row['meal_done'] === undefined ? false : Boolean(row['meal_done']),
     itemType: String(row['item_type']) as ShoppingListItem['itemType'],
     recipeUrl:
       row['recipe_url'] === null || row['recipe_url'] === undefined

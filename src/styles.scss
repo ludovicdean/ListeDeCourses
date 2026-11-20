@@ -60,6 +60,7 @@ mat-icon.mat-icon {
 :root {
   --app-page-padding: 16px;
   --app-header-height: 56px;
+  --app-page-header-height: 56px;
   --app-sticky-bottom: max(16px, env(safe-area-inset-bottom));
 }
 
@@ -159,4 +160,14 @@ mat-icon.mat-icon {
 .touch-target {
   min-width: 44px;
   min-height: 44px;
+}
+
+.quantity-dialog-panel {
+  align-self: flex-start;
+  margin-top: 12px;
+
+  .mat-mdc-dialog-container {
+    max-height: min(90dvh, 90vh);
+    overflow-y: auto;
+  }
 }

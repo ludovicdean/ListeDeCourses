@@ -6,8 +6,9 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { PageHeaderComponent } from '@app/shared/page-header/page-header.component';
-import { map, switchMap } from 'rxjs';
+import { combineLatest, map, switchMap } from 'rxjs';
 
+import { HubMealsSectionComponent } from '@features/list-type-hub/hub-meals-section/hub-meals-section.component';
 import { SessionCardComponent } from '@features/list-type-hub/session-card/session-card.component';
 import { getListTypeMeta } from '@core/constants/list-type.config';
 import { isShoppingListError } from '@core/errors/shopping-list.errors';
@@ -26,6 +27,7 @@ import { routeParamNumber$ } from '@core/utils/route-param.utils';
     MatCardModule,
     MatDialogModule,
     SessionCardComponent,
+    HubMealsSectionComponent,
   ],
   templateUrl: './list-type-hub.component.html',
   styleUrl: './list-type-hub.component.scss',
@@ -42,8 +44,11 @@ export class ListTypeHubComponent {
   protected readonly vm = toSignal(
     this.listTypeId$.pipe(
       switchMap((listTypeId) =>
-        this.shoppingListService.watchListTypeHub(listTypeId).pipe(
-          map((data) => {
+        combineLatest([
+          this.shoppingListService.watchListTypeHub(listTypeId),
+          this.shoppingListService.getRecentHubMeals(listTypeId),
+        ]).pipe(
+          map(([data, hubMeals]) => {
             const activeSessions = data.sessions.filter((session) => session.status !== 'completed');
             const completedSessions = data.sessions.filter((session) => session.status === 'completed');
 
@@ -52,6 +57,7 @@ export class ListTypeHubComponent {
               listType: data.listType,
               activeSessions,
               completedSessions,
+              hubMeals,
             };
           }),
         ),
@@ -63,6 +69,7 @@ export class ListTypeHubComponent {
         listType: undefined,
         activeSessions: [],
         completedSessions: [],
+        hubMeals: [],
       },
     },
   );

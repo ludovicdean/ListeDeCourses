@@ -19,6 +19,7 @@ import { BaseCategoryService } from '@core/services/base-category.service';
 import { BaseProductService } from '@core/services/base-product.service';
 import { ConfirmService } from '@core/services/confirm.service';
 import { routeParamNumber$, routeParamNumberSignal } from '@core/utils/route-param.utils';
+import { openMoveProductDialog } from '@features/base/utils/open-move-product-dialog';
 
 @Component({
   selector: 'app-base-ingredients',
@@ -78,6 +79,24 @@ export class BaseIngredientsComponent {
     }
 
     this.openDialog(category.id, product);
+  }
+
+  protected openMoveDialog(product: BaseProduct): void {
+    const category = this.ingredientsCategory();
+    const listTypeId = this.listTypeId();
+    if (!category?.id || listTypeId === undefined) {
+      return;
+    }
+
+    void openMoveProductDialog({
+      dialog: this.dialog,
+      destroyRef: this.destroyRef,
+      baseCategoryService: this.baseCategoryService,
+      baseProductService: this.baseProductService,
+      product,
+      listTypeId,
+      currentCategoryId: category.id,
+    });
   }
 
   protected async deleteIngredient(product: BaseProduct): Promise<void> {

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -6,7 +13,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
-import { filter, of, switchMap } from 'rxjs';
+import { filter, firstValueFrom, of, switchMap } from 'rxjs';
 
 import { PageHeaderComponent } from '@app/shared/page-header/page-header.component';
 import type { ShoppingListStatus } from '@core/models/shopping-list.model';
@@ -17,15 +24,25 @@ import {
 } from '@features/base/dialogs/ingredient-dialog/ingredient-dialog.component';
 import { MealDialogComponent, type MealDialogResult } from '@features/base/dialogs/meal-dialog/meal-dialog.component';
 import {
+  QuantityDialogComponent,
+  type QuantityDialogResult,
+} from '@features/shopping/dialogs/quantity-dialog/quantity-dialog.component';
+import {
   INGREDIENTS_CATEGORY_NAME,
   MEALS_CATEGORY_NAME,
+  PICKED_IN_STORE_CATEGORY_NAME,
 } from '@core/constants/special-categories';
 import { isShoppingListError } from '@core/errors/shopping-list.errors';
-import type { ShoppingListItem } from '@core/models/shopping-list.model';
+import {
+  isMealItem,
+  type ShoppingListCategoryGroup,
+  type ShoppingListItem,
+} from '@core/models/shopping-list.model';
 import { BaseListTypeService } from '@core/services/base-list-type.service';
 import { ConfirmService } from '@core/services/confirm.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ShoppingListService } from '@core/services/shopping-list.service';
+import { getErrorMessage } from '@core/utils/error-message.utils';
 import { routeParamNumber$ } from '@core/utils/route-param.utils';
 
 @Component({
@@ -50,6 +67,7 @@ export class ShoppingListViewComponent {
   private readonly confirmService = inject(ConfirmService);
   private readonly notificationService = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
   private readonly listId$ = routeParamNumber$('id').pipe(filter((id) => id > 0));
 
@@ -68,16 +86,18 @@ export class ShoppingListViewComponent {
     ),
   );
 
-  protected readonly groups = toSignal(
-    this.listId$.pipe(
-      switchMap((id) =>
-        this.shoppingListService.getById(id).pipe(
-          switchMap((list) => this.shoppingListService.getGroupedItems(id, list?.status)),
-        ),
-      ),
-    ),
-    { initialValue: [] },
-  );
+  protected readonly groups = signal<ShoppingListCategoryGroup[]>([]);
+
+  constructor() {
+    this.listId$
+      .pipe(
+        switchMap((id) => this.shoppingListService.getGroupedItems(id)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((groups) => {
+        this.groups.set(groups);
+      });
+  }
 
   protected readonly meals = toSignal(
     this.listId$.pipe(switchMap((id) => this.shoppingListService.getMealsForList(id))),
@@ -98,16 +118,28 @@ export class ShoppingListViewComponent {
     return categoryName === MEALS_CATEGORY_NAME;
   }
 
+  protected isPickedInStoreCategory(categoryName: string): boolean {
+    return categoryName === PICKED_IN_STORE_CATEGORY_NAME;
+  }
+
   protected showMealsSection(): boolean {
+    if (!Boolean(this.listType()?.hasMealCategories)) {
+      return false;
+    }
+
     if (this.meals().length > 0) {
       return true;
     }
 
-    return this.list()?.status === 'preparing' && Boolean(this.listType()?.hasMealCategories);
+    return this.list()?.status === 'preparing';
   }
 
   protected isSessionMeal(item: ShoppingListItem): boolean {
     return item.id !== undefined;
+  }
+
+  protected formatQuantity(quantity: number): string {
+    return String(quantity);
   }
 
   protected hubBackLabel(): string {
@@ -174,18 +206,144 @@ export class ShoppingListViewComponent {
     await this.shoppingListService.updateItem(item.id, { pickedUp });
   }
 
-  protected async changeQuantity(item: ShoppingListItem, delta: number): Promise<void> {
+  protected onProductRowActivate(
+    event: MouseEvent,
+    item: ShoppingListItem,
+    status: ShoppingListStatus,
+  ): void {
+    if (this.isProductRowControlTarget(event.target)) {
+      return;
+    }
+
+    void this.toggleProductRow(item, status);
+  }
+
+  protected onProductRowKeydown(
+    event: KeyboardEvent,
+    item: ShoppingListItem,
+    status: ShoppingListStatus,
+  ): void {
+    if (status === 'completed') {
+      return;
+    }
+
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+
+    event.preventDefault();
+    void this.toggleProductRow(item, status);
+  }
+
+  private isProductRowControlTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+
+    return Boolean(
+      target.closest('button, a, .list-item__item-actions, .list-item__defer, .product-row__qty-btn'),
+    );
+  }
+
+  private async toggleProductRow(item: ShoppingListItem, status: ShoppingListStatus): Promise<void> {
+    if (status === 'preparing') {
+      await this.toggleSelected(item, !item.checked);
+      return;
+    }
+
+    if (status === 'shopping') {
+      await this.togglePickedUp(item, !item.pickedUp);
+    }
+  }
+
+  protected async toggleMealDone(meal: ShoppingListItem, done: boolean): Promise<void> {
+    if (meal.id === undefined) {
+      return;
+    }
+
+    await this.shoppingListService.updateItem(meal.id, { mealDone: done });
+  }
+
+  protected async openQuantityDialog(item: ShoppingListItem, event: Event): Promise<void> {
+    event.stopPropagation();
+
     if (item.id === undefined) {
       return;
     }
 
-    const minQuantity = item.itemType === 'ingredient' ? 0.01 : 1;
-    const quantity = Math.max(minQuantity, item.quantity + delta);
-    await this.shoppingListService.updateItem(item.id, { quantity });
+    const dialogRef = this.dialog.open<
+      QuantityDialogComponent,
+      { productName: string; quantity: number; allowDecimal: boolean },
+      QuantityDialogResult
+    >(QuantityDialogComponent, {
+      data: {
+        productName: item.productName,
+        quantity: item.quantity,
+        allowDecimal: item.itemType === 'ingredient',
+      },
+      width: '320px',
+      maxWidth: '95vw',
+      autoFocus: false,
+      restoreFocus: true,
+      panelClass: 'quantity-dialog-panel',
+    });
+
+    const result = await firstValueFrom(dialogRef.afterClosed());
+    if (result == null) {
+      return;
+    }
+
+    await this.applyItemQuantity(item.id, item.itemType, result.quantity);
+  }
+
+  private patchItemQuantityInView(itemId: number, quantity: number, checked: boolean): void {
+    this.groups.update((groups) =>
+      groups.map((group) => ({
+        ...group,
+        items: group.items.map((row) =>
+          row.id === itemId ? { ...row, quantity, checked } : row,
+        ),
+      })),
+    );
+  }
+
+  private async applyItemQuantity(
+    itemId: number,
+    itemType: ShoppingListItem['itemType'],
+    quantity: number,
+  ): Promise<void> {
+    const nextQuantity =
+      quantity <= 0
+        ? 0
+        : Math.max(itemType === 'ingredient' ? 0.01 : 1, quantity);
+    const checked = nextQuantity > 0;
+
+    this.patchItemQuantityInView(itemId, nextQuantity, checked);
+
+    try {
+      if (nextQuantity <= 0) {
+        await this.shoppingListService.updateItem(itemId, { quantity: 0, checked: false });
+      } else {
+        await this.shoppingListService.updateItem(itemId, {
+          quantity: nextQuantity,
+          checked: true,
+        });
+      }
+      this.shoppingListService.reloadGroupedItems();
+    } catch (error) {
+      this.notificationService.error(getErrorMessage(error));
+      this.shoppingListService.reloadGroupedItems();
+    } finally {
+      this.changeDetectorRef.markForCheck();
+    }
   }
 
   protected async deleteItem(item: ShoppingListItem): Promise<void> {
     if (item.id === undefined) {
+      return;
+    }
+
+    if (isMealItem(item) && !item.mealDone) {
       return;
     }
 
@@ -219,6 +377,26 @@ export class ShoppingListViewComponent {
     }
   }
 
+  protected async deferToNextList(item: ShoppingListItem, event: Event): Promise<void> {
+    event.stopPropagation();
+
+    const listValue = this.list();
+    if (listValue?.id === undefined || item.id === undefined || listValue.status !== 'shopping') {
+      return;
+    }
+
+    if (item.pickedUp) {
+      return;
+    }
+
+    try {
+      await this.shoppingListService.deferItemToFollowUpList(listValue.id, item.id);
+      this.notificationService.info(`« ${item.productName} » reporté à la prochaine liste.`);
+    } catch (error) {
+      this.notificationService.error(getErrorMessage(error));
+    }
+  }
+
   protected async completeList(): Promise<void> {
     const listValue = this.list();
     if (listValue?.id === undefined) {
@@ -227,7 +405,8 @@ export class ShoppingListViewComponent {
 
     const confirmed = await this.confirmService.confirm({
       title: 'Terminer les courses',
-      message: `Terminer la session « ${listValue.name} » ?`,
+      message:
+        `Terminer la session « ${listValue.name} » ? Les articles non cochés seront reportés sur la prochaine liste de courses.`,
       confirmLabel: 'Terminer',
     });
 

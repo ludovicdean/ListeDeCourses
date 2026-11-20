@@ -58,3 +58,5 @@ Thumbs.db
 supabase.md
 src/environments/environment.ts
 src/environments/environment.prod.ts
+supabase/dumps/
+supabase/migrations/20260923211153_remote_schema.sql

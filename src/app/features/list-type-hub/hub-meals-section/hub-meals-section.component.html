@@ -1,0 +1,50 @@
+<section class="category-section category-section--meals">
+  <div class="category-header">
+    <h3 class="category-title">
+      <mat-icon class="category-icon" fontSet="material-icons">restaurant</mat-icon>
+      {{ mealsCategoryName }}
+    </h3>
+  </div>
+
+  <mat-list>
+    @for (meal of meals(); track meal.id) {
+      <mat-list-item class="meal-list-item">
+        <mat-checkbox
+          matListItemIcon
+          [checked]="meal.mealDone"
+          [attr.aria-label]="'Repas réalisé : ' + meal.productName"
+          (change)="toggleMealDone(meal, $event.checked)"
+        />
+        <span
+          matListItemTitle
+          class="meal-item__name"
+          [class.meal-item__name--done]="meal.mealDone"
+        >
+          {{ meal.productName }}
+        </span>
+        <span matListItemMeta class="actions">
+          @if (meal.recipeUrl) {
+            <a
+              mat-icon-button
+              class="touch-target"
+              [href]="meal.recipeUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Voir la recette"
+            >
+              <mat-icon>menu_book</mat-icon>
+            </a>
+          }
+          <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(meal)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          @if (meal.mealDone) {
+            <button mat-icon-button class="touch-target" aria-label="Supprimer" (click)="deleteMeal(meal)">
+              <mat-icon>delete</mat-icon>
+            </button>
+          }
+        </span>
+      </mat-list-item>
+    }
+  </mat-list>
+</section>

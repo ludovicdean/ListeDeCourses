@@ -19,12 +19,12 @@ export const listTypeIdGuard: CanActivateFn = async (route) => {
 
   const { data } = await supabase.supabase
     .from('base_list_types')
-    .select('id')
+    .select('id, is_enabled')
     .eq('id', listTypeId)
     .eq('household_id', householdService.householdId)
     .maybeSingle();
 
-  if (!data) {
+  if (!data || data['is_enabled'] === false) {
     return router.createUrlTree(['/']);
   }
 

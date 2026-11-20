@@ -15,6 +15,8 @@ import { AccountMenuComponent } from '@app/shared/account-menu/account-menu.comp
 })
 export class PageHeaderComponent {
   readonly title = input.required<string>();
+  /** En-tête fixe dans une colonne (liste de courses) : pas de sticky fenêtre. */
+  readonly layoutPinned = input(false);
   readonly subtitle = input<string | undefined>(undefined);
   readonly backLink = input<string | readonly unknown[] | null>(null);
   readonly backAriaLabel = input('Retour');

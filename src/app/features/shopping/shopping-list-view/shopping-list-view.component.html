@@ -1,5 +1,7 @@
 @if (list(); as listValue) {
+  <div class="shopping-list-layout">
   <app-page-header
+    [layoutPinned]="true"
     [title]="listValue.name"
     [subtitle]="listType()?.name"
     [backLink]="['/type', listValue.listTypeId]"
@@ -21,19 +23,20 @@
   </app-page-header>
 
   <div
-    class="page page--with-sticky-footer"
+    class="shopping-list-layout__scroll page page--with-sticky-footer"
     [class.shopping-mode]="listValue.status === 'shopping'"
   >
     @if (listValue.status === 'completed') {
       <p class="hint hint--compact">Session terminée — consultation seule.</p>
     } @else if (listValue.status === 'preparing') {
       <p class="hint hint--compact">
-        Cochez les produits à acheter, ajustez les quantités, et ajoutez vos ingrédients et repas
+        Cochez les produits à acheter, touchez une quantité pour la modifier, et ajoutez vos ingrédients et repas
         dans les catégories spéciales.
       </p>
     } @else if (listValue.status === 'shopping') {
       <p class="hint hint--compact">
-        Cochez les produits au fur et à mesure que vous les prenez en magasin.
+        Cochez les produits pris en magasin. Utilisez l’icône de report si un article est introuvable — il
+        passera sur la prochaine liste. Les articles non cochés à la fin des courses y seront aussi reportés.
       </p>
     }
 
@@ -49,9 +52,15 @@
           <section
             class="category-section"
             [class.category-section--ingredients]="isIngredientsCategory(group.categoryName)"
+            [class.category-section--picked]="isPickedInStoreCategory(group.categoryName)"
           >
             <div class="category-header">
-              <h3 class="category-title">{{ group.categoryName }}</h3>
+              <h3 class="category-title">
+                @if (isPickedInStoreCategory(group.categoryName)) {
+                  <mat-icon class="category-icon" fontSet="material-icons">check_circle</mat-icon>
+                }
+                {{ group.categoryName }}
+              </h3>
               @if (listValue.status === 'preparing' && isSpecialCategory(group.categoryName)) {
                 <button
                   mat-icon-button
@@ -67,50 +76,92 @@
             @if (group.items.length === 0 && listValue.status === 'preparing' && isSpecialCategory(group.categoryName)) {
               <p class="category-empty">Aucun élément. Appuyez sur + pour en ajouter.</p>
             } @else {
-              <mat-list>
+              <div class="product-rows">
                 @for (item of group.items; track item.id) {
                   @if (listValue.status === 'preparing') {
-                    <mat-list-item>
-                      <mat-checkbox
-                        matListItemIcon
-                        [checked]="item.checked"
-                        (change)="toggleSelected(item, $event.checked)"
-                      />
-                      <span matListItemTitle>{{ item.productName }}</span>
-                      <span matListItemLine>Quantité : {{ item.quantity }}</span>
-                      <span matListItemMeta class="actions">
-                        <button mat-icon-button class="touch-target" aria-label="Diminuer" (click)="changeQuantity(item, -1)">
-                          <mat-icon>remove</mat-icon>
-                        </button>
-                        <button mat-icon-button class="touch-target" aria-label="Augmenter" (click)="changeQuantity(item, 1)">
-                          <mat-icon>add</mat-icon>
+                    <div
+                      class="product-row product-row--preparing product-row--selectable"
+                      [class.product-row--marked]="item.checked"
+                      role="button"
+                      tabindex="0"
+                      [attr.aria-pressed]="item.checked"
+                      [attr.aria-label]="item.productName + (item.checked ? ', sélectionné' : ', non sélectionné')"
+                      (click)="onProductRowActivate($event, item, listValue.status)"
+                      (keydown)="onProductRowKeydown($event, item, listValue.status)"
+                    >
+                      <span class="list-item__check-slot" aria-hidden="true">
+                        @if (item.checked) {
+                          <mat-icon class="list-item__check">check</mat-icon>
+                        }
+                      </span>
+                      <span class="product-row__label">{{ item.productName }}</span>
+                      <span class="list-item__trailing list-item__trailing--preparing" (click)="$event.stopPropagation()">
+                        <button
+                          type="button"
+                          class="product-row__qty-btn"
+                          [attr.aria-label]="'Modifier la quantité : ' + formatQuantity(item.quantity)"
+                          (click)="openQuantityDialog(item, $event)"
+                        >
+                          {{ formatQuantity(item.quantity) }}
                         </button>
                         @if (isSpecialCategory(group.categoryName)) {
-                          <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(item)">
-                            <mat-icon>edit</mat-icon>
-                          </button>
-                          <button mat-icon-button class="touch-target" aria-label="Supprimer" (click)="deleteItem(item)">
-                            <mat-icon>delete</mat-icon>
+                          <span class="actions list-item__item-actions">
+                            <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(item)">
+                              <mat-icon>edit</mat-icon>
+                            </button>
+                            <button mat-icon-button class="touch-target" aria-label="Supprimer" (click)="deleteItem(item)">
+                              <mat-icon>delete</mat-icon>
+                            </button>
+                          </span>
+                        }
+                      </span>
+                    </div>
+                  } @else {
+                    <div
+                      class="product-row"
+                      [class.product-row--selectable]="listValue.status === 'shopping'"
+                      [class.product-row--marked]="item.pickedUp"
+                      [attr.role]="listValue.status === 'shopping' ? 'button' : null"
+                      [attr.tabindex]="listValue.status === 'shopping' ? 0 : null"
+                      [attr.aria-pressed]="listValue.status === 'shopping' ? item.pickedUp : null"
+                      [attr.aria-label]="
+                        listValue.status === 'shopping'
+                          ? item.productName + (item.pickedUp ? ', pris' : ', pas encore pris')
+                          : null
+                      "
+                      (click)="onProductRowActivate($event, item, listValue.status)"
+                      (keydown)="onProductRowKeydown($event, item, listValue.status)"
+                    >
+                      <span class="list-item__check-slot" aria-hidden="true">
+                        @if (item.pickedUp) {
+                          <mat-icon class="list-item__check">check</mat-icon>
+                        }
+                      </span>
+                      <span
+                        class="qty-control__value product-row__qty"
+                        [class.picked-up]="item.pickedUp"
+                        [attr.aria-label]="'Quantité : ' + formatQuantity(item.quantity)"
+                      >
+                        {{ formatQuantity(item.quantity) }}
+                      </span>
+                      <span class="product-row__label" [class.picked-up]="item.pickedUp">{{ item.productName }}</span>
+                      <span class="list-item__trailing list-item__trailing--shopping">
+                        @if (listValue.status === 'shopping' && !item.pickedUp) {
+                          <button
+                            type="button"
+                            mat-icon-button
+                            class="touch-target list-item__defer"
+                            aria-label="Reporter à la prochaine liste"
+                            (click)="deferToNextList(item, $event)"
+                          >
+                            <mat-icon>playlist_add</mat-icon>
                           </button>
                         }
                       </span>
-                    </mat-list-item>
-                  } @else {
-                    <mat-list-item>
-                      <mat-checkbox
-                        matListItemIcon
-                        [checked]="item.pickedUp"
-                        [disabled]="listValue.status === 'completed'"
-                        (change)="togglePickedUp(item, $event.checked)"
-                      />
-                      <span matListItemTitle [class.picked-up]="item.pickedUp">{{ item.productName }}</span>
-                      <span matListItemLine [class.picked-up]="item.pickedUp">
-                        Quantité : {{ item.quantity }}
-                      </span>
-                    </mat-list-item>
+                    </div>
                   }
                 }
-              </mat-list>
+              </div>
             }
           </section>
         }
@@ -140,28 +191,44 @@
               <mat-list>
                 @for (meal of meals(); track meal.id ?? meal.productName) {
                   <mat-list-item class="meal-list-item">
-                    <span matListItemIcon class="meal-bullet" aria-hidden="true">•</span>
-                    <span matListItemTitle class="meal-item__name">{{ meal.productName }}</span>
-                    @if (meal.recipeUrl) {
-                      <span matListItemLine>
-                        <a
-                          class="meal-item__recipe"
-                          [href]="meal.recipeUrl"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Voir la recette
-                        </a>
-                      </span>
-                    }
-                    @if (listValue.status === 'preparing' && isSessionMeal(meal)) {
+                    <mat-checkbox
+                      matListItemIcon
+                      [checked]="meal.mealDone"
+                      [disabled]="!isSessionMeal(meal)"
+                      [attr.aria-label]="'Repas réalisé : ' + meal.productName"
+                      (change)="toggleMealDone(meal, $event.checked)"
+                    />
+                    <span
+                      matListItemTitle
+                      class="meal-item__name"
+                      [class.meal-item__name--done]="meal.mealDone"
+                    >
+                      {{ meal.productName }}
+                    </span>
+                    @if (meal.recipeUrl || isSessionMeal(meal)) {
                       <span matListItemMeta class="actions">
-                        <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(meal)">
-                          <mat-icon>edit</mat-icon>
-                        </button>
-                        <button mat-icon-button class="touch-target" aria-label="Supprimer" (click)="deleteItem(meal)">
-                          <mat-icon>delete</mat-icon>
-                        </button>
+                        @if (meal.recipeUrl) {
+                          <a
+                            mat-icon-button
+                            class="touch-target"
+                            [href]="meal.recipeUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Voir la recette"
+                          >
+                            <mat-icon>menu_book</mat-icon>
+                          </a>
+                        }
+                        @if (listValue.status === 'preparing' && isSessionMeal(meal)) {
+                          <button mat-icon-button class="touch-target" aria-label="Modifier" (click)="openEditDialog(meal)">
+                            <mat-icon>edit</mat-icon>
+                          </button>
+                        }
+                        @if (isSessionMeal(meal) && meal.mealDone) {
+                          <button mat-icon-button class="touch-target" aria-label="Supprimer" (click)="deleteItem(meal)">
+                            <mat-icon>delete</mat-icon>
+                          </button>
+                        }
                       </span>
                     }
                   </mat-list-item>
@@ -189,6 +256,7 @@
       </button>
     </div>
   }
+  </div>
 } @else if (listId() > 0) {
   <app-page-header title="Chargement…" [backLink]="['/']" backAriaLabel="Retour à l'accueil" />
 } @else {
