@@ -10,9 +10,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
-import { MatListModule } from '@angular/material/list';
 import { filter, firstValueFrom, of, switchMap } from 'rxjs';
 
 import { PageHeaderComponent } from '@app/shared/page-header/page-header.component';
@@ -51,9 +49,7 @@ import { routeParamNumber$ } from '@core/utils/route-param.utils';
     PageHeaderComponent,
     MatButtonModule,
     MatIconModule,
-    MatListModule,
     MatCheckboxModule,
-    MatDividerModule,
     MatDialogModule,
   ],
   templateUrl: './shopping-list-view.component.html',

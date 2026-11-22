@@ -4,8 +4,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatListModule } from '@angular/material/list';
-
 import { MEALS_CATEGORY_NAME } from '@core/constants/special-categories';
 import type { ShoppingListItem } from '@core/models/shopping-list.model';
 import { ConfirmService } from '@core/services/confirm.service';
@@ -19,7 +17,7 @@ import {
 
 @Component({
   selector: 'app-hub-meals-section',
-  imports: [MatListModule, MatCheckboxModule, MatButtonModule, MatIconModule, MatDialogModule],
+  imports: [MatCheckboxModule, MatButtonModule, MatIconModule, MatDialogModule],
   templateUrl: './hub-meals-section.component.html',
   styleUrl: './hub-meals-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

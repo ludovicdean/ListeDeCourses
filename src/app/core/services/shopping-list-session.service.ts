@@ -562,8 +562,11 @@ export class ShoppingListSessionService {
     }
 
     const sessionId = session.id;
-    const followUpItems =
-      session.status === 'shopping' ? await this.buildFollowUpItems(sessionId) : [];
+    const unpickedItems =
+      session.status === 'shopping' ? await this.fetchUnpickedShoppingItems(sessionId) : [];
+    const existingFollowUpId =
+      session.status === 'shopping' ? await this.findFollowUpListId(sessionId) : undefined;
+    const shouldCreateFollowUp = unpickedItems.length > 0 || existingFollowUpId !== undefined;
 
     const { error: completeError } = await this.supabase.supabase
       .from('shopping_lists')
@@ -575,9 +578,10 @@ export class ShoppingListSessionService {
       throw completeError;
     }
 
-    if (followUpItems.length > 0) {
+    if (shouldCreateFollowUp) {
       const followUpListId = await this.ensureFollowUpList({ ...session, id: sessionId });
-      await this.insertFollowUpItems(followUpListId, followUpItems);
+      await this.insertFollowUpItems(followUpListId, unpickedItems);
+      await this.copyMealsToFollowUpList(sessionId, followUpListId);
     }
 
     this.refresh();
@@ -690,17 +694,27 @@ export class ShoppingListSessionService {
     return data ? mapSupabaseShoppingListItem(data) : undefined;
   }
 
-  private async buildFollowUpItems(listId: number): Promise<ShoppingListItem[]> {
-    const unpickedNonMeals = await this.fetchUnpickedShoppingItems(listId);
-
-    if (unpickedNonMeals.length === 0) {
-      return [];
+  private async copyMealsToFollowUpList(sourceListId: number, followUpListId: number): Promise<void> {
+    const sourceMeals = await this.fetchMealsFromSession(sourceListId);
+    if (sourceMeals.length === 0) {
+      return;
     }
 
-    const meals = await this.fetchMealsFromSession(listId);
+    const existingMeals = await this.fetchMealsFromSession(followUpListId);
+    const existingNames = new Set(
+      existingMeals.map((meal) => meal.productName.trim().toLowerCase()),
+    );
+    const mealsToCopy = sourceMeals.filter(
+      (meal) => !existingNames.has(meal.productName.trim().toLowerCase()),
+    );
 
-    return [...unpickedNonMeals, ...meals].sort(
-      (a, b) => a.categoryOrder - b.categoryOrder || a.productOrder - b.productOrder,
+    if (mealsToCopy.length === 0) {
+      return;
+    }
+
+    await this.insertFollowUpItems(
+      followUpListId,
+      mealsToCopy.map((meal) => ({ ...meal, mealDone: false, pickedUp: false, checked: true })),
     );
   }
 

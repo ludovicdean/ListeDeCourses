@@ -6,23 +6,22 @@
     </h3>
   </div>
 
-  <mat-list>
+  <div class="meal-rows">
     @for (meal of meals(); track meal.id) {
-      <mat-list-item class="meal-list-item">
+      <div class="meal-row">
         <mat-checkbox
-          matListItemIcon
+          class="meal-row__check"
           [checked]="meal.mealDone"
           [attr.aria-label]="'Repas réalisé : ' + meal.productName"
           (change)="toggleMealDone(meal, $event.checked)"
         />
         <span
-          matListItemTitle
-          class="meal-item__name"
+          class="meal-row__name"
           [class.meal-item__name--done]="meal.mealDone"
         >
           {{ meal.productName }}
         </span>
-        <span matListItemMeta class="actions">
+        <span class="actions meal-row__actions">
           @if (meal.recipeUrl) {
             <a
               mat-icon-button
@@ -44,7 +43,7 @@
             </button>
           }
         </span>
-      </mat-list-item>
+      </div>
     }
-  </mat-list>
+  </div>
 </section>
