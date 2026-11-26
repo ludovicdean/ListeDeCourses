@@ -2,13 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { type Observable } from 'rxjs';
 
 import type { ListTypeHubData } from '@core/models/shopping-list-hub.model';
-import type {
-  ShoppingList,
-  ShoppingListCategoryGroup,
-  ShoppingListItem,
-  ShoppingListStatus,
-} from '@core/models/shopping-list.model';
-import { ShoppingListItemService } from './shopping-list-item.service';
+import type { ShoppingList, ShoppingListItem, ShoppingListStatus } from '@core/models/shopping-list.model';
+import {
+  ShoppingListItemService,
+  type GroupedItemsLoad,
+  type MealsLoad,
+} from './shopping-list-item.service';
 import { ShoppingListSessionService } from './shopping-list-session.service';
 
 export type { ListTypeHubData, SessionCardData } from '@core/models/shopping-list-hub.model';
@@ -38,14 +37,11 @@ export class ShoppingListService {
     return this.sessions.countActiveByType(listTypeId);
   }
 
-  getGroupedItems(
-    listId: number,
-    status?: ShoppingListStatus,
-  ): Observable<ShoppingListCategoryGroup[]> {
+  getGroupedItems(listId: number, status?: ShoppingListStatus): Observable<GroupedItemsLoad> {
     return this.items.getGroupedItems(listId, status);
   }
 
-  getMealsForList(listId: number): Observable<ShoppingListItem[]> {
+  getMealsForList(listId: number): Observable<MealsLoad> {
     return this.items.getMealsForList(listId);
   }
 
@@ -89,6 +85,11 @@ export class ShoppingListService {
   }
 
   reloadGroupedItems(): void {
+    this.items.invalidate();
+  }
+
+  reloadHub(): void {
+    this.sessions.invalidate();
     this.items.invalidate();
   }
 

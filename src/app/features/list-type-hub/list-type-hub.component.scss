@@ -1,3 +1,19 @@
+.load-error {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 24px 0;
+  color: #b3261e;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.load-error p {
+  margin: 0;
+}
+
 .actions-card {
   border-left: 4px solid var(--dev-accent-muted);
   box-shadow: var(--dev-shadow-card);

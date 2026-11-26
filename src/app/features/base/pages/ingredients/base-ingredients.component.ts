@@ -18,6 +18,7 @@ import type { BaseProduct } from '@core/models/base-product.model';
 import { BaseCategoryService } from '@core/services/base-category.service';
 import { BaseProductService } from '@core/services/base-product.service';
 import { ConfirmService } from '@core/services/confirm.service';
+import { NotificationService } from '@core/services/notification.service';
 import { routeParamNumber$, routeParamNumberSignal } from '@core/utils/route-param.utils';
 import { openMoveProductDialog } from '@features/base/utils/open-move-product-dialog';
 
@@ -41,6 +42,7 @@ export class BaseIngredientsComponent {
   private readonly baseProductService = inject(BaseProductService);
   private readonly dialog = inject(MatDialog);
   private readonly confirmService = inject(ConfirmService);
+  private readonly notificationService = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly listTypeId$ = routeParamNumber$('listTypeId');
@@ -93,6 +95,7 @@ export class BaseIngredientsComponent {
       destroyRef: this.destroyRef,
       baseCategoryService: this.baseCategoryService,
       baseProductService: this.baseProductService,
+      notificationService: this.notificationService,
       product,
       listTypeId,
       currentCategoryId: category.id,

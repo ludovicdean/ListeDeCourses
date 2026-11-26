@@ -1,4 +1,17 @@
-@if (vm().listType; as type) {
+@if (hubError(); as error) {
+  <app-page-header
+    title="Sessions de courses"
+    [backLink]="['/']"
+    backAriaLabel="Retour à l'accueil"
+  />
+
+  <div class="page">
+    <div class="load-error" role="alert">
+      <p>{{ error }}</p>
+      <button mat-stroked-button type="button" (click)="retryHub()">Réessayer</button>
+    </div>
+  </div>
+} @else if (vm().listType; as type) {
   <app-page-header
     [title]="type.name"
     subtitle="Sessions de courses"

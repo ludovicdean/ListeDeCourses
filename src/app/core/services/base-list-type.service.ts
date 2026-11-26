@@ -2,6 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
 import { canDisableListType, DEFAULT_LIST_TYPES } from '@core/constants/list-type.config';
+import {
+  ListTypeCannotDisableError,
+  ListTypeNotFoundError,
+  WeeklyListTypeMissingError,
+  throwShoppingListFailure,
+} from '@core/errors/shopping-list.errors';
 import { mapSupabaseBaseListType } from '@core/database/supabase-mapper';
 import type { BaseListType } from '@core/models/base-list-type.model';
 import { HouseholdService } from './household.service';
@@ -28,7 +34,7 @@ export class BaseListTypeService {
           .maybeSingle();
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les types de liste.');
         }
 
         return data ? mapSupabaseBaseListType(data) : undefined;
@@ -62,7 +68,7 @@ export class BaseListTypeService {
       });
 
       if (error) {
-        throw error;
+        throwShoppingListFailure(error, 'Impossible de créer le type de liste.');
       }
     }
 
@@ -78,15 +84,15 @@ export class BaseListTypeService {
       .maybeSingle();
 
     if (fetchError) {
-      throw fetchError;
+      throwShoppingListFailure(fetchError, 'Impossible de charger le type de liste.');
     }
 
     if (!row) {
-      throw new Error('LIST_TYPE_NOT_FOUND');
+      throw new ListTypeNotFoundError();
     }
 
     if (!enabled && !canDisableListType(String(row['name']))) {
-      throw new Error('LIST_TYPE_CANNOT_DISABLE');
+      throw new ListTypeCannotDisableError();
     }
 
     const { error } = await this.supabase.supabase
@@ -96,7 +102,7 @@ export class BaseListTypeService {
       .eq('household_id', this.householdService.householdId);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -113,7 +119,7 @@ export class BaseListTypeService {
       .maybeSingle();
 
     if (error || !data?.['id']) {
-      throw new Error('WEEKLY_LIST_TYPE_MISSING');
+      throw new WeeklyListTypeMissingError();
     }
 
     return Number(data['id']);
@@ -131,7 +137,7 @@ export class BaseListTypeService {
       .order('order_index');
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ?? []).map(mapSupabaseBaseListType);

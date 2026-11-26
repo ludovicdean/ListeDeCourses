@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
+import { throwShoppingListFailure } from '@core/errors/shopping-list.errors';
 import { mapSupabaseBaseCategory } from '@core/database/supabase-mapper';
 import type { BaseCategory, BaseCategoryInput } from '@core/models/base-category.model';
 import { isSpecialCategory } from '@core/models/base-category.model';
@@ -26,7 +27,7 @@ export class BaseCategoryService {
           .order('order_index');
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les catégories.');
         }
 
         return (data ?? []).map(mapSupabaseBaseCategory);
@@ -46,7 +47,7 @@ export class BaseCategoryService {
           .order('order_index');
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les catégories.');
         }
 
         return (data ?? []).map(mapSupabaseBaseCategory);
@@ -65,7 +66,7 @@ export class BaseCategoryService {
           .maybeSingle();
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les catégories.');
         }
 
         return data ? mapSupabaseBaseCategory(data) : undefined;
@@ -85,7 +86,7 @@ export class BaseCategoryService {
           .maybeSingle();
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les catégories.');
         }
 
         return data ? mapSupabaseBaseCategory(data) : undefined;
@@ -105,7 +106,7 @@ export class BaseCategoryService {
           .maybeSingle();
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les catégories.');
         }
 
         return data ? mapSupabaseBaseCategory(data) : undefined;
@@ -128,7 +129,7 @@ export class BaseCategoryService {
       .single();
 
     if (error || !data) {
-      throw error ?? new Error('Impossible de créer la catégorie');
+      throwShoppingListFailure(error, 'Impossible de créer la catégorie');
     }
 
     this.refresh();
@@ -144,7 +145,7 @@ export class BaseCategoryService {
       .maybeSingle();
 
     if (fetchError) {
-      throw fetchError;
+      throwShoppingListFailure(fetchError, 'Impossible de charger la catégorie.');
     }
 
     if (existing && isSpecialCategory({ type: existing['type'] } as BaseCategory)) {
@@ -176,7 +177,7 @@ export class BaseCategoryService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -191,7 +192,7 @@ export class BaseCategoryService {
       .maybeSingle();
 
     if (fetchError) {
-      throw fetchError;
+      throwShoppingListFailure(fetchError, 'Impossible de charger la catégorie.');
     }
 
     if (!existing || isSpecialCategory({ type: existing['type'] } as BaseCategory)) {
@@ -205,7 +206,7 @@ export class BaseCategoryService {
       .eq('category_id', id);
 
     if (productsError) {
-      throw productsError;
+      throwShoppingListFailure(productsError, 'Impossible de mettre à jour les produits.');
     }
 
     const { error: categoryError } = await this.supabase.supabase
@@ -215,7 +216,7 @@ export class BaseCategoryService {
       .eq('id', id);
 
     if (categoryError) {
-      throw categoryError;
+      throwShoppingListFailure(categoryError, 'Impossible de supprimer la catégorie.');
     }
 
     this.refresh();
@@ -233,7 +234,7 @@ export class BaseCategoryService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ? Number(data['order_index']) : -1) + 1;

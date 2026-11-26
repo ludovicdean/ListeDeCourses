@@ -7,6 +7,7 @@ import {
   MEALS_CATEGORY_NAME,
   MEALS_CATEGORY_ORDER,
 } from '@core/constants/special-categories';
+import { throwShoppingListFailure } from '@core/errors/shopping-list.errors';
 import { environment } from '../../../environments/environment';
 import { BaseListTypeService } from './base-list-type.service';
 import { HouseholdService } from './household.service';
@@ -55,7 +56,7 @@ export class BaseListCatalogSeedService {
         .single();
 
       if (categoryError || !category) {
-        throw categoryError ?? new Error('Impossible de créer la catégorie');
+        throwShoppingListFailure(categoryError, 'Impossible de créer la catégorie');
       }
 
       const products = categorySeed.products.map((name, productOrder) => ({
@@ -71,7 +72,7 @@ export class BaseListCatalogSeedService {
         .insert(products);
 
       if (productsError) {
-        throw productsError;
+        throwShoppingListFailure(productsError, 'Impossible de créer les produits.');
       }
     }
 
@@ -108,7 +109,7 @@ export class BaseListCatalogSeedService {
       });
 
       if (error) {
-        throw error;
+        throwShoppingListFailure(error, 'Impossible de créer la catégorie.');
       }
     }
   }

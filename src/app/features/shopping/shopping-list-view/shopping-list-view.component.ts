@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   inject,
   signal,
@@ -30,7 +31,6 @@ import {
   MEALS_CATEGORY_NAME,
   PICKED_IN_STORE_CATEGORY_NAME,
 } from '@core/constants/special-categories';
-import { isShoppingListError } from '@core/errors/shopping-list.errors';
 import {
   isMealItem,
   type ShoppingListCategoryGroup,
@@ -83,6 +83,7 @@ export class ShoppingListViewComponent {
   );
 
   protected readonly groups = signal<ShoppingListCategoryGroup[]>([]);
+  protected readonly groupsError = signal<string | null>(null);
 
   constructor() {
     this.listId$
@@ -90,15 +91,33 @@ export class ShoppingListViewComponent {
         switchMap((id) => this.shoppingListService.getGroupedItems(id)),
         takeUntilDestroyed(),
       )
-      .subscribe((groups) => {
-        this.groups.set(groups);
+      .subscribe((load) => {
+        this.groups.set(load.groups);
+        this.groupsError.set(
+          load.error === null
+            ? null
+            : getErrorMessage(load.error, 'Impossible de charger les articles de la liste.'),
+        );
       });
   }
 
-  protected readonly meals = toSignal(
+  private readonly mealsLoad = toSignal(
     this.listId$.pipe(switchMap((id) => this.shoppingListService.getMealsForList(id))),
-    { initialValue: [] },
+    { initialValue: { meals: [], error: null } },
   );
+
+  protected readonly meals = computed(() => this.mealsLoad().meals);
+
+  protected readonly mealsError = computed(() => {
+    const error = this.mealsLoad().error;
+    return error === null
+      ? null
+      : getErrorMessage(error, 'Impossible de charger les repas.');
+  });
+
+  protected retryLoad(): void {
+    this.shoppingListService.reloadHub();
+  }
 
   protected readonly MEALS_CATEGORY_NAME = MEALS_CATEGORY_NAME;
 
@@ -349,8 +368,14 @@ export class ShoppingListViewComponent {
       confirmLabel: 'Supprimer',
     });
 
-    if (confirmed) {
+    if (!confirmed) {
+      return;
+    }
+
+    try {
       await this.shoppingListService.deleteItem(item.id);
+    } catch (error) {
+      this.notificationService.error(getErrorMessage(error));
     }
   }
 
@@ -364,12 +389,7 @@ export class ShoppingListViewComponent {
       await this.shoppingListService.validateList(listValue.id);
       this.notificationService.info('Liste prête pour le magasin.');
     } catch (error) {
-      if (isShoppingListError(error)) {
-        this.notificationService.error(error.message);
-        return;
-      }
-
-      throw error;
+      this.notificationService.error(getErrorMessage(error));
     }
   }
 
@@ -406,8 +426,14 @@ export class ShoppingListViewComponent {
       confirmLabel: 'Terminer',
     });
 
-    if (confirmed) {
+    if (!confirmed) {
+      return;
+    }
+
+    try {
       await this.shoppingListService.updateStatus(listValue.id, 'completed');
+    } catch (error) {
+      this.notificationService.error(getErrorMessage(error));
     }
   }
 
@@ -417,7 +443,11 @@ export class ShoppingListViewComponent {
       return;
     }
 
-    await this.shoppingListService.reopenForEditing(listValue.id);
+    try {
+      await this.shoppingListService.reopenForEditing(listValue.id);
+    } catch (error) {
+      this.notificationService.error(getErrorMessage(error));
+    }
   }
 
   private openIngredientDialog(listId: number, item?: ShoppingListItem): void {
@@ -439,12 +469,16 @@ export class ShoppingListViewComponent {
         return;
       }
 
-      if (item?.id !== undefined) {
-        await this.shoppingListService.updateIngredientItem(item.id, result.name, result.quantity);
-        return;
-      }
+      try {
+        if (item?.id !== undefined) {
+          await this.shoppingListService.updateIngredientItem(item.id, result.name, result.quantity);
+          return;
+        }
 
-      await this.shoppingListService.addIngredient(listId, result.name, result.quantity);
+        await this.shoppingListService.addIngredient(listId, result.name, result.quantity);
+      } catch (error) {
+        this.notificationService.error(getErrorMessage(error));
+      }
     });
   }
 
@@ -465,12 +499,16 @@ export class ShoppingListViewComponent {
         return;
       }
 
-      if (item?.id !== undefined) {
-        await this.shoppingListService.updateMealItem(item.id, result.name, result.recipeUrl);
-        return;
-      }
+      try {
+        if (item?.id !== undefined) {
+          await this.shoppingListService.updateMealItem(item.id, result.name, result.recipeUrl);
+          return;
+        }
 
-      await this.shoppingListService.addMeal(listId, result.name, result.recipeUrl);
+        await this.shoppingListService.addMeal(listId, result.name, result.recipeUrl);
+      } catch (error) {
+        this.notificationService.error(getErrorMessage(error));
+      }
     });
   }
 }

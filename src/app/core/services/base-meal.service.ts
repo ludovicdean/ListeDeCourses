@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
+import { throwShoppingListFailure } from '@core/errors/shopping-list.errors';
 import { mapSupabaseBaseMeal } from '@core/database/supabase-mapper';
 import type { BaseMeal, BaseMealInput } from '@core/models/base-meal.model';
 import { HouseholdService } from './household.service';
@@ -23,7 +24,7 @@ export class BaseMealService {
           .order('order_index');
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les repas.');
         }
 
         return (data ?? []).map(mapSupabaseBaseMeal);
@@ -46,7 +47,7 @@ export class BaseMealService {
       .single();
 
     if (error || !data) {
-      throw error ?? new Error('Impossible de créer le repas');
+      throwShoppingListFailure(error, 'Impossible de créer le repas');
     }
 
     this.refresh();
@@ -79,7 +80,7 @@ export class BaseMealService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -93,7 +94,7 @@ export class BaseMealService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -110,7 +111,7 @@ export class BaseMealService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ? Number(data['order_index']) : -1) + 1;
@@ -124,7 +125,7 @@ export class BaseMealService {
       .eq('list_type_id', listTypeId);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return count ?? 0;

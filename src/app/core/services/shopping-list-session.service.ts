@@ -1,10 +1,14 @@
 import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
+import { BehaviorSubject, catchError, from, of, type Observable, switchMap } from 'rxjs';
 
 import {
   BaseEmptyError,
+  DeferNotInStoreError,
+  ItemNotOnListError,
   ListTypeNotFoundError,
+  MealCannotBeDeferredError,
   NoSelectionError,
+  throwShoppingListFailure,
 } from '@core/errors/shopping-list.errors';
 import {
   MEALS_CATEGORY_NAME,
@@ -41,7 +45,11 @@ export class ShoppingListSessionService {
   private readonly refresh$ = new BehaviorSubject<void>(undefined);
 
   getById(id: number): Observable<ShoppingList | undefined> {
-    return this.refresh$.pipe(switchMap(() => this.loadSessionById(id)));
+    return this.refresh$.pipe(
+      switchMap(() =>
+        from(this.loadSessionById(id)).pipe(catchError(() => of(undefined))),
+      ),
+    );
   }
 
   async getSessionById(id: number): Promise<ShoppingList | undefined> {
@@ -49,30 +57,31 @@ export class ShoppingListSessionService {
   }
 
   watchListTypeHub(listTypeId: number): Observable<ListTypeHubData> {
-    return this.refresh$.pipe(switchMap(() => this.loadListTypeHubData(listTypeId)));
+    return this.refresh$.pipe(
+      switchMap(() =>
+        from(this.loadListTypeHubData(listTypeId)).pipe(
+          catchError((error: unknown) =>
+            of({
+              listType: undefined,
+              sessions: [],
+              error,
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   countActiveByType(listTypeId: number): Observable<number> {
     return this.refresh$.pipe(
-      switchMap(async () => {
-        if (!Number.isFinite(listTypeId) || listTypeId <= 0) {
-          return 0;
-        }
-
-        const { count, error } = await this.supabase.supabase
-          .from('shopping_lists')
-          .select('id', { count: 'exact', head: true })
-          .eq('household_id', this.householdService.householdId)
-          .eq('list_type_id', listTypeId)
-          .neq('status', 'completed');
-
-        if (error) {
-          throw error;
-        }
-
-        return count ?? 0;
-      }),
+      switchMap(() =>
+        from(this.countActiveSessionsByType(listTypeId)).pipe(catchError(() => of(0))),
+      ),
     );
+  }
+
+  invalidate(): void {
+    this.refresh();
   }
 
   async normalizeShoppingLists(_fallbackWeeklyListTypeId: number): Promise<void> {
@@ -89,7 +98,7 @@ export class ShoppingListSessionService {
       .eq('household_id', householdId);
 
     if (typesError) {
-      throw typesError;
+      throwShoppingListFailure(typesError, 'Impossible de charger les types de liste.');
     }
 
     const typeById = new Map<number, BaseListType>(
@@ -102,7 +111,7 @@ export class ShoppingListSessionService {
       .eq('household_id', householdId);
 
     if (listsError) {
-      throw listsError;
+      throwShoppingListFailure(listsError, 'Impossible de charger les listes.');
     }
 
     for (const row of listRows ?? []) {
@@ -137,7 +146,7 @@ export class ShoppingListSessionService {
         .eq('id', normalized.id);
 
       if (error) {
-        throw error;
+        throwShoppingListFailure(error, 'Opération impossible');
       }
     }
 
@@ -156,7 +165,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (listTypeError) {
-      throw listTypeError;
+      throwShoppingListFailure(listTypeError, 'Impossible de charger le type de liste.');
     }
 
     if (!listTypeRow) {
@@ -182,7 +191,7 @@ export class ShoppingListSessionService {
       .order('order_index');
 
     if (categoriesError) {
-      throw categoriesError;
+      throwShoppingListFailure(categoriesError, 'Impossible de charger les catégories.');
     }
 
     const listType = mapSupabaseBaseListType(listTypeRow);
@@ -203,7 +212,7 @@ export class ShoppingListSessionService {
         .order('order_index');
 
       if (productsError) {
-        throw productsError;
+        throwShoppingListFailure(productsError, 'Impossible de charger les produits.');
       }
 
       for (const product of (productRows ?? []).map(mapSupabaseBaseProduct)) {
@@ -235,7 +244,7 @@ export class ShoppingListSessionService {
         .order('order_index');
 
       if (mealsError) {
-        throw mealsError;
+        throwShoppingListFailure(mealsError, 'Impossible de charger les repas.');
       }
 
       for (const meal of (mealRows ?? []).map(mapSupabaseBaseMeal)) {
@@ -270,7 +279,7 @@ export class ShoppingListSessionService {
       .single();
 
     if (listError || !listRow) {
-      throw listError ?? new Error('Impossible de créer la liste');
+      throwShoppingListFailure(listError, 'Impossible de créer la liste');
     }
 
     const listId = Number(listRow['id']);
@@ -284,7 +293,7 @@ export class ShoppingListSessionService {
       );
 
       if (itemsError) {
-        throw itemsError;
+        throwShoppingListFailure(itemsError, 'Impossible de charger les articles.');
       }
     }
 
@@ -302,7 +311,7 @@ export class ShoppingListSessionService {
       .eq('checked', true);
 
     if (countError) {
-      throw countError;
+      throwShoppingListFailure(countError, 'Impossible de vérifier la sélection.');
     }
 
     if ((count ?? 0) === 0) {
@@ -316,7 +325,7 @@ export class ShoppingListSessionService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -331,7 +340,7 @@ export class ShoppingListSessionService {
       .eq('id', id);
 
     if (listError) {
-      throw listError;
+      throwShoppingListFailure(listError, 'Impossible de mettre à jour la liste.');
     }
 
     const { error: itemsError } = await this.supabase.supabase
@@ -342,7 +351,7 @@ export class ShoppingListSessionService {
       .neq('item_type', 'meal');
 
     if (itemsError) {
-      throw itemsError;
+      throwShoppingListFailure(itemsError, 'Impossible de mettre à jour les articles.');
     }
 
     this.refresh();
@@ -362,7 +371,7 @@ export class ShoppingListSessionService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -372,16 +381,16 @@ export class ShoppingListSessionService {
   async deferItemToFollowUpList(sourceListId: number, itemId: number): Promise<void> {
     const session = await this.loadSessionById(sourceListId);
     if (session?.id === undefined || session.status !== 'shopping') {
-      throw new Error('Seules les listes en magasin permettent de reporter un article.');
+      throw new DeferNotInStoreError();
     }
 
     const item = await this.fetchItemById(itemId);
     if (!item || item.shoppingListId !== sourceListId) {
-      throw new Error('Article introuvable sur cette liste.');
+      throw new ItemNotOnListError();
     }
 
     if (item.itemType === 'meal') {
-      throw new Error('Les repas ne peuvent pas être reportés de cette façon.');
+      throw new MealCannotBeDeferredError();
     }
 
     const followUpListId = await this.ensureFollowUpList(session as ShoppingList & { id: number });
@@ -395,7 +404,7 @@ export class ShoppingListSessionService {
       .eq('shopping_list_id', sourceListId);
 
     if (deleteError) {
-      throw deleteError;
+      throwShoppingListFailure(deleteError, "Impossible de supprimer l'article.");
     }
 
     this.refresh();
@@ -412,7 +421,7 @@ export class ShoppingListSessionService {
       .eq('shopping_list_id', id);
 
     if (itemsError) {
-      throw itemsError;
+      throwShoppingListFailure(itemsError, 'Impossible de mettre à jour les articles.');
     }
 
     const { error: listError } = await this.supabase.supabase
@@ -422,11 +431,30 @@ export class ShoppingListSessionService {
       .eq('id', id);
 
     if (listError) {
-      throw listError;
+      throwShoppingListFailure(listError, 'Impossible de mettre à jour la liste.');
     }
 
     this.refresh();
     this.items.invalidate();
+  }
+
+  private async countActiveSessionsByType(listTypeId: number): Promise<number> {
+    if (!Number.isFinite(listTypeId) || listTypeId <= 0) {
+      return 0;
+    }
+
+    const { count, error } = await this.supabase.supabase
+      .from('shopping_lists')
+      .select('id', { count: 'exact', head: true })
+      .eq('household_id', this.householdService.householdId)
+      .eq('list_type_id', listTypeId)
+      .neq('status', 'completed');
+
+    if (error) {
+      throwShoppingListFailure(error, 'Impossible de compter les listes en cours.');
+    }
+
+    return count ?? 0;
   }
 
   private async loadListTypeHubData(listTypeId: number): Promise<ListTypeHubData> {
@@ -440,7 +468,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (listTypeError) {
-      throw listTypeError;
+      throwShoppingListFailure(listTypeError, 'Impossible de charger le type de liste.');
     }
 
     const sessions = await this.fetchSessionCardsByType(listTypeId);
@@ -493,7 +521,7 @@ export class ShoppingListSessionService {
       .in('shopping_list_id', listIds);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     for (const row of data ?? []) {
@@ -517,7 +545,7 @@ export class ShoppingListSessionService {
       .order('created_at', { ascending: false });
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ?? []).map((record) => this.normalizeSession(record));
@@ -532,7 +560,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return data ? this.normalizeSession(data) : undefined;
@@ -575,7 +603,7 @@ export class ShoppingListSessionService {
       .eq('id', sessionId);
 
     if (completeError) {
-      throw completeError;
+      throwShoppingListFailure(completeError, 'Impossible de terminer la session.');
     }
 
     if (shouldCreateFollowUp) {
@@ -618,7 +646,7 @@ export class ShoppingListSessionService {
       .single();
 
     if (listError || !listRow) {
-      throw listError ?? new Error('Impossible de créer la liste de suivi');
+      throwShoppingListFailure(listError, 'Impossible de créer la liste de suivi');
     }
 
     return Number(listRow['id']);
@@ -636,7 +664,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     if (!data) {
@@ -673,7 +701,7 @@ export class ShoppingListSessionService {
     );
 
     if (itemsError) {
-      throw itemsError;
+      throwShoppingListFailure(itemsError, 'Impossible de mettre à jour les articles.');
     }
   }
 
@@ -688,7 +716,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return data ? mapSupabaseShoppingListItem(data) : undefined;
@@ -732,7 +760,7 @@ export class ShoppingListSessionService {
       .order('product_order');
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ?? [])
@@ -753,7 +781,7 @@ export class ShoppingListSessionService {
       .order('product_order');
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ?? []).map(mapSupabaseShoppingListItem);
@@ -781,7 +809,7 @@ export class ShoppingListSessionService {
       .eq('list_type_id', listTypeId);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ?? [])
@@ -800,7 +828,7 @@ export class ShoppingListSessionService {
       .eq('list_type_id', listTypeId);
 
     if (categoriesError) {
-      throw categoriesError;
+      throwShoppingListFailure(categoriesError, 'Impossible de charger les catégories.');
     }
 
     let itemCount = 0;
@@ -817,7 +845,7 @@ export class ShoppingListSessionService {
         .eq('category_id', category['id']);
 
       if (productsError) {
-        throw productsError;
+        throwShoppingListFailure(productsError, 'Impossible de charger les produits.');
       }
 
       itemCount += count ?? 0;
@@ -831,7 +859,7 @@ export class ShoppingListSessionService {
       .maybeSingle();
 
     if (listTypeError) {
-      throw listTypeError;
+      throwShoppingListFailure(listTypeError, 'Impossible de charger le type de liste.');
     }
 
     if (listTypeRow && Boolean(listTypeRow['has_meal_categories'])) {
@@ -842,7 +870,7 @@ export class ShoppingListSessionService {
         .eq('list_type_id', listTypeId);
 
       if (mealsError) {
-        throw mealsError;
+        throwShoppingListFailure(mealsError, 'Impossible de charger les repas.');
       }
 
       itemCount += count ?? 0;

@@ -2,12 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/spec",
-    "types": ["vitest/globals"],
-    "paths": {
-      "@app/*": ["./src/app/*"],
-      "@core/*": ["./src/app/core/*"],
-      "@features/*": ["./src/app/features/*"]
-    }
+    "types": ["vitest/globals"]
   },
-  "include": ["src/**/*.spec.ts"]
+  "include": ["src/**/*.ts"]
 }

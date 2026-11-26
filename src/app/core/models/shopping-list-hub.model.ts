@@ -12,6 +12,7 @@ export interface SessionCardData {
 export interface ListTypeHubData {
   listType: BaseListType | undefined;
   sessions: SessionCardData[];
+  error?: unknown;
 }
 
 export const HUB_RECENT_SESSIONS_MEAL_LIMIT = 5;

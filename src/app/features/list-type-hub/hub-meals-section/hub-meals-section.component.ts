@@ -84,11 +84,6 @@ export class HubMealsSectionComponent {
     try {
       await this.shoppingListService.deleteItem(meal.id);
     } catch (error) {
-      if (error instanceof Error && error.message === 'MEAL_DELETE_NOT_DONE') {
-        this.notificationService.error('Cochez le repas comme réalisé avant de le supprimer.');
-        return;
-      }
-
       this.notificationService.error(getErrorMessage(error));
     }
   }

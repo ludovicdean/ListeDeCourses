@@ -36,6 +36,28 @@
   padding: 8px var(--app-page-padding) 12px;
 }
 
+.load-error {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 24px var(--app-page-padding);
+  color: #b3261e;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.load-error p {
+  margin: 0;
+}
+
+.load-error--inline {
+  padding: 12px 0;
+  justify-items: start;
+  text-align: left;
+}
+
 .category-header {
   display: flex;
   align-items: center;

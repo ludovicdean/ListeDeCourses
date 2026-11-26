@@ -40,7 +40,12 @@
       </p>
     }
 
-    @if (groups(); as groups) {
+    @if (groupsError(); as error) {
+      <div class="load-error" role="alert">
+        <p>{{ error }}</p>
+        <button mat-stroked-button type="button" (click)="retryLoad()">Réessayer</button>
+      </div>
+    } @else if (groups(); as groups) {
       @if (groups.length === 0 && !showMealsSection()) {
         @if (listValue.status === 'preparing') {
           <p class="empty-state empty-state--centered">Cette liste ne contient aucun produit.</p>
@@ -185,7 +190,9 @@
               }
             </div>
 
-            @if (meals().length === 0 && listValue.status === 'preparing') {
+            @if (mealsError(); as error) {
+              <p class="load-error load-error--inline" role="alert">{{ error }}</p>
+            } @else if (meals().length === 0 && listValue.status === 'preparing') {
               <p class="category-empty">Aucun repas. Appuyez sur + pour en ajouter.</p>
             } @else {
               <div class="meal-rows">
@@ -257,7 +264,15 @@
   }
   </div>
 } @else if (listId() > 0) {
-  <app-page-header title="Chargement…" [backLink]="['/']" backAriaLabel="Retour à l'accueil" />
+  @if (groupsError(); as error) {
+    <app-page-header title="Liste de courses" [backLink]="['/']" backAriaLabel="Retour à l'accueil" />
+    <div class="load-error" role="alert">
+      <p>{{ error }}</p>
+      <button mat-stroked-button type="button" (click)="retryLoad()">Réessayer</button>
+    </div>
+  } @else {
+    <app-page-header title="Chargement…" [backLink]="['/']" backAriaLabel="Retour à l'accueil" />
+  }
 } @else {
   <app-page-header title="Liste introuvable" [backLink]="['/']" backAriaLabel="Retour à l'accueil" />
 }

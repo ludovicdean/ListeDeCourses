@@ -3,10 +3,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 
-import type { BaseCategory } from '@core/models/base-category.model';
 import type { BaseProduct } from '@core/models/base-product.model';
 import { BaseCategoryService } from '@core/services/base-category.service';
 import { BaseProductService } from '@core/services/base-product.service';
+import { NotificationService } from '@core/services/notification.service';
+import { getErrorMessage } from '@core/utils/error-message.utils';
 import {
   MoveProductDialogComponent,
   type MoveProductDialogData,
@@ -18,12 +19,21 @@ export async function openMoveProductDialog(options: {
   destroyRef: DestroyRef;
   baseCategoryService: BaseCategoryService;
   baseProductService: BaseProductService;
+  notificationService: NotificationService;
   product: BaseProduct;
   listTypeId: number;
   currentCategoryId: number;
 }): Promise<void> {
-  const { dialog, destroyRef, baseCategoryService, baseProductService, product, listTypeId, currentCategoryId } =
-    options;
+  const {
+    dialog,
+    destroyRef,
+    baseCategoryService,
+    baseProductService,
+    notificationService,
+    product,
+    listTypeId,
+    currentCategoryId,
+  } = options;
 
   if (product.id === undefined) {
     return;
@@ -56,6 +66,10 @@ export async function openMoveProductDialog(options: {
         return;
       }
 
-      await baseProductService.moveToCategory(product.id!, result.categoryId);
+      try {
+        await baseProductService.moveToCategory(product.id!, result.categoryId);
+      } catch (error) {
+        notificationService.error(getErrorMessage(error));
+      }
     });
 }

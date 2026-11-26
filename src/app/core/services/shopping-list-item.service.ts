@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject, catchError, from, type Observable, of, switchMap } from 'rxjs';
+import { BehaviorSubject, catchError, from, map, type Observable, of, switchMap } from 'rxjs';
 
 import {
   INGREDIENTS_CATEGORY_NAME,
@@ -14,6 +14,7 @@ import {
   mapSupabaseShoppingList,
   mapSupabaseShoppingListItem,
 } from '@core/database/supabase-mapper';
+import { MealDeleteNotDoneError, throwShoppingListFailure } from '@core/errors/shopping-list.errors';
 import { HUB_RECENT_SESSIONS_MEAL_LIMIT } from '@core/models/shopping-list-hub.model';
 import {
   type ShoppingList,
@@ -22,11 +23,24 @@ import {
   type ShoppingListStatus,
 } from '@core/models/shopping-list.model';
 import { extractSessionName } from '@core/utils/session-name.utils';
+import { HouseholdService } from './household.service';
+import { SupabaseService } from './supabase.service';
+
+export interface GroupedItemsLoad {
+  groups: ShoppingListCategoryGroup[];
+  error: unknown;
+}
+
+export interface MealsLoad {
+  meals: ShoppingListItem[];
+  error: unknown;
+}
+
+const LOAD_GROUPS_FAILED = 'Impossible de charger les articles de la liste.';
+const LOAD_MEALS_FAILED = 'Impossible de charger les repas.';
 
 const SHOPPING_LIST_ITEM_SELECT =
   'id, shopping_list_id, category_name, category_order, product_name, product_order, quantity, checked, picked_up, meal_done, item_type, recipe_url';
-import { HouseholdService } from './household.service';
-import { SupabaseService } from './supabase.service';
 
 @Injectable({ providedIn: 'root' })
 export class ShoppingListItemService {
@@ -37,14 +51,12 @@ export class ShoppingListItemService {
   getGroupedItems(
     listId: number,
     statusOverride?: ShoppingListStatus,
-  ): Observable<ShoppingListCategoryGroup[]> {
+  ): Observable<GroupedItemsLoad> {
     return this.refresh$.pipe(
       switchMap(() =>
         from(this.fetchGroupedItemsForList(listId, statusOverride)).pipe(
-          catchError((error) => {
-            console.error('Impossible de charger les articles de la liste', error);
-            return of([]);
-          }),
+          map((groups) => ({ groups, error: null })),
+          catchError((error: unknown) => of({ groups: [], error: error ?? LOAD_GROUPS_FAILED })),
         ),
       ),
     );
@@ -64,7 +76,7 @@ export class ShoppingListItemService {
       .maybeSingle();
 
     if (listError) {
-      throw listError;
+      throwShoppingListFailure(listError, 'Impossible de charger la liste.');
     }
 
     let hasMealCategories = false;
@@ -77,7 +89,7 @@ export class ShoppingListItemService {
         .maybeSingle();
 
       if (listTypeError) {
-        throw listTypeError;
+        throwShoppingListFailure(listTypeError, 'Impossible de charger le type de liste.');
       }
 
       hasMealCategories = Boolean(listTypeRow?.['has_meal_categories']);
@@ -100,7 +112,7 @@ export class ShoppingListItemService {
       .order('product_order');
 
     if (itemsError) {
-      throw itemsError;
+      throwShoppingListFailure(itemsError, 'Impossible de charger les articles.');
     }
 
     const items = (itemRows ?? []).map(mapSupabaseShoppingListItem);
@@ -135,13 +147,24 @@ export class ShoppingListItemService {
     sessionLimit = HUB_RECENT_SESSIONS_MEAL_LIMIT,
   ): Observable<ShoppingListItem[]> {
     return this.refresh$.pipe(
-      switchMap(() => this.fetchRecentHubMeals(listTypeId, sessionLimit)),
+      switchMap(() =>
+        from(this.fetchRecentHubMeals(listTypeId, sessionLimit)).pipe(catchError(() => of([]))),
+      ),
     );
   }
 
-  getMealsForList(listId: number): Observable<ShoppingListItem[]> {
+  getMealsForList(listId: number): Observable<MealsLoad> {
     return this.refresh$.pipe(
-      switchMap(async () => {
+      switchMap(() =>
+        from(this.fetchMealsForList(listId)).pipe(
+          map((meals) => ({ meals, error: null })),
+          catchError((error: unknown) => of({ meals: [], error: error ?? LOAD_MEALS_FAILED })),
+        ),
+      ),
+    );
+  }
+
+  private async fetchMealsForList(listId: number): Promise<ShoppingListItem[]> {
         const householdId = this.householdService.householdId;
 
         const { data: listRow, error: listError } = await this.supabase.supabase
@@ -152,7 +175,7 @@ export class ShoppingListItemService {
           .maybeSingle();
 
         if (listError) {
-          throw listError;
+          throwShoppingListFailure(listError, 'Impossible de charger la liste.');
         }
 
         if (!listRow) {
@@ -172,7 +195,7 @@ export class ShoppingListItemService {
           .order('product_order');
 
         if (mealsError) {
-          throw mealsError;
+          throwShoppingListFailure(mealsError, 'Impossible de charger les repas.');
         }
 
         const sessionMeals = (mealRows ?? []).map(mapSupabaseShoppingListItem);
@@ -188,7 +211,7 @@ export class ShoppingListItemService {
           .maybeSingle();
 
         if (listTypeError) {
-          throw listTypeError;
+          throwShoppingListFailure(listTypeError, 'Impossible de charger le type de liste.');
         }
 
         if (!listTypeRow || !Boolean(listTypeRow['has_meal_categories'])) {
@@ -203,7 +226,7 @@ export class ShoppingListItemService {
           .order('order_index');
 
         if (baseMealsError) {
-          throw baseMealsError;
+          throwShoppingListFailure(baseMealsError, 'Impossible de charger les repas.');
         }
 
         const { data: mealsCategoryRow, error: mealsCategoryError } = await this.supabase.supabase
@@ -215,7 +238,7 @@ export class ShoppingListItemService {
           .maybeSingle();
 
         if (mealsCategoryError) {
-          throw mealsCategoryError;
+          throwShoppingListFailure(mealsCategoryError, 'Impossible de charger la catégorie repas.');
         }
 
         const categoryOrder = mealsCategoryRow
@@ -235,8 +258,6 @@ export class ShoppingListItemService {
           itemType: 'meal' as const,
           recipeUrl: meal.recipeUrl,
         }));
-      }),
-    );
   }
 
   async addIngredient(listId: number, name: string, quantity: number): Promise<number> {
@@ -262,7 +283,7 @@ export class ShoppingListItemService {
       .single();
 
     if (error || !data) {
-      throw error ?? new Error("Impossible d'ajouter l'ingrédient");
+      throwShoppingListFailure(error, "Impossible d'ajouter l'ingrédient");
     }
 
     this.refresh();
@@ -293,7 +314,7 @@ export class ShoppingListItemService {
       .single();
 
     if (error || !data) {
-      throw error ?? new Error("Impossible d'ajouter le repas");
+      throwShoppingListFailure(error, "Impossible d'ajouter le repas");
     }
 
     this.refresh();
@@ -308,7 +329,7 @@ export class ShoppingListItemService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -322,7 +343,7 @@ export class ShoppingListItemService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -337,7 +358,7 @@ export class ShoppingListItemService {
       .maybeSingle();
 
     if (fetchError) {
-      throw fetchError;
+      throwShoppingListFailure(fetchError, "Impossible de charger l'article.");
     }
 
     if (!row) {
@@ -347,7 +368,7 @@ export class ShoppingListItemService {
     const isMeal =
       row['item_type'] === 'meal' || row['category_name'] === MEALS_CATEGORY_NAME;
     if (isMeal && !row['meal_done']) {
-      throw new Error('MEAL_DELETE_NOT_DONE');
+      throw new MealDeleteNotDoneError();
     }
 
     const { error } = await this.supabase.supabase
@@ -357,7 +378,7 @@ export class ShoppingListItemService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -392,7 +413,7 @@ export class ShoppingListItemService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -498,7 +519,7 @@ export class ShoppingListItemService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ? Number(data['product_order']) : -1) + 1;
@@ -527,7 +548,7 @@ export class ShoppingListItemService {
       .limit(sessionLimit);
 
     if (listsError) {
-      throw listsError;
+      throwShoppingListFailure(listsError, 'Impossible de charger les listes.');
     }
 
     const sessions: ShoppingList[] = (listRows ?? []).map((row) => {
@@ -558,7 +579,7 @@ export class ShoppingListItemService {
       .order('product_order');
 
     if (mealsError) {
-      throw mealsError;
+      throwShoppingListFailure(mealsError, 'Impossible de charger les repas.');
     }
 
     const mealsByListId = new Map<number, ShoppingListItem[]>();

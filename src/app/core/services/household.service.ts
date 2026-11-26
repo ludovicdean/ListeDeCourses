@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { filter } from 'rxjs';
 
+import { HouseholdError } from '@core/errors/household.errors';
 import type {
   HouseholdInfo,
   HouseholdInvite,
@@ -35,7 +36,7 @@ export class HouseholdService {
 
   requireHouseholdId(): number {
     if (this.cachedHouseholdId === null) {
-      throw new Error('Foyer non initialisé');
+      throw new HouseholdError('Foyer non initialisé');
     }
     return this.cachedHouseholdId;
   }
@@ -59,7 +60,7 @@ export class HouseholdService {
       .maybeSingle();
 
     if (fetchError) {
-      throw new Error(
+      throw new HouseholdError(
         fetchError.message ??
           'Impossible de lire le foyer. Vérifiez que le script SQL households a été exécuté dans Supabase.',
       );
@@ -91,7 +92,7 @@ export class HouseholdService {
       .maybeSingle();
 
     if (error || !data) {
-      throw new Error(error?.message ?? 'Impossible de charger le foyer.');
+      throw new HouseholdError(error?.message ?? 'Impossible de charger le foyer.');
     }
 
     return {
@@ -110,7 +111,7 @@ export class HouseholdService {
       .order('created_at');
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de charger les membres.');
+      throw new HouseholdError(error.message ?? 'Impossible de charger les membres.');
     }
 
     return (data ?? []).map((row) => ({
@@ -132,7 +133,7 @@ export class HouseholdService {
       .order('created_at', { ascending: false });
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de charger les invitations.');
+      throw new HouseholdError(error.message ?? 'Impossible de charger les invitations.');
     }
 
     return (data ?? []).map((row) => ({
@@ -149,17 +150,17 @@ export class HouseholdService {
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
-      throw new Error('Email invalide.');
+      throw new HouseholdError('Email invalide.');
     }
 
     const currentEmail = this.supabase.session?.user?.email?.trim().toLowerCase();
     if (currentEmail === normalizedEmail) {
-      throw new Error('Vous ne pouvez pas vous inviter vous-même.');
+      throw new HouseholdError('Vous ne pouvez pas vous inviter vous-même.');
     }
 
     const members = await this.getMembers();
     if (members.some((member) => member.email?.toLowerCase() === normalizedEmail)) {
-      throw new Error('Cette personne est déjà membre du foyer.');
+      throw new HouseholdError('Cette personne est déjà membre du foyer.');
     }
 
     const { error } = await this.supabase.supabase.from('household_invites').upsert(
@@ -174,7 +175,7 @@ export class HouseholdService {
     );
 
     if (error) {
-      throw new Error(error.message ?? "Impossible d'envoyer l'invitation.");
+      throw new HouseholdError(error.message ?? "Impossible d'envoyer l'invitation.");
     }
   }
 
@@ -188,7 +189,7 @@ export class HouseholdService {
       .eq('household_id', this.requireHouseholdId());
 
     if (error) {
-      throw new Error(error.message ?? "Impossible d'annuler l'invitation.");
+      throw new HouseholdError(error.message ?? "Impossible d'annuler l'invitation.");
     }
   }
 
@@ -197,7 +198,7 @@ export class HouseholdService {
 
     const trimmed = name.trim();
     if (!trimmed) {
-      throw new Error('Le nom du foyer ne peut pas être vide.');
+      throw new HouseholdError('Le nom du foyer ne peut pas être vide.');
     }
 
     const { error } = await this.supabase.supabase
@@ -206,7 +207,7 @@ export class HouseholdService {
       .eq('id', this.requireHouseholdId());
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de renommer le foyer.');
+      throw new HouseholdError(error.message ?? 'Impossible de renommer le foyer.');
     }
   }
 
@@ -214,12 +215,12 @@ export class HouseholdService {
     await this.assertOwner();
 
     if (memberUserId === this.supabase.userId) {
-      throw new Error('Vous ne pouvez pas vous retirer vous-même du foyer.');
+      throw new HouseholdError('Vous ne pouvez pas vous retirer vous-même du foyer.');
     }
 
     const member = (await this.getMembers()).find((entry) => entry.userId === memberUserId);
     if (!member) {
-      throw new Error('Membre introuvable.');
+      throw new HouseholdError('Membre introuvable.');
     }
 
     const { data: removed, error } = await this.supabase.supabase
@@ -230,11 +231,11 @@ export class HouseholdService {
       .select('user_id');
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de retirer ce membre.');
+      throw new HouseholdError(error.message ?? 'Impossible de retirer ce membre.');
     }
 
     if (!removed?.length) {
-      throw new Error(
+      throw new HouseholdError(
         'Impossible de retirer ce membre. Exécutez le script SQL 005-household-management.sql dans Supabase.',
       );
     }
@@ -247,7 +248,7 @@ export class HouseholdService {
         .ilike('email', member.email);
 
       if (inviteError) {
-        throw new Error(inviteError.message ?? "Impossible de supprimer l'invitation associée.");
+        throw new HouseholdError(inviteError.message ?? "Impossible de supprimer l'invitation associée.");
       }
     }
   }
@@ -264,7 +265,7 @@ export class HouseholdService {
       .maybeSingle();
 
     if (error || !data) {
-      throw new Error(error?.message ?? 'Impossible de déterminer votre rôle.');
+      throw new HouseholdError(error?.message ?? 'Impossible de déterminer votre rôle.');
     }
 
     return data['role'] as HouseholdRole;
@@ -319,7 +320,7 @@ export class HouseholdService {
       .ilike('email', email);
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de lire les invitations.');
+      throw new HouseholdError(error.message ?? 'Impossible de lire les invitations.');
     }
 
     return data ?? [];
@@ -337,7 +338,7 @@ export class HouseholdService {
       .single();
 
     if (householdError || !household) {
-      throw new Error(
+      throw new HouseholdError(
         householdError?.message ??
           'Impossible de créer le foyer. Vérifiez que le script SQL households a été exécuté dans Supabase.',
       );
@@ -363,7 +364,7 @@ export class HouseholdService {
     });
 
     if (error) {
-      throw new Error(error.message ?? 'Impossible de rejoindre le foyer.');
+      throw new HouseholdError(error.message ?? 'Impossible de rejoindre le foyer.');
     }
   }
 
@@ -389,7 +390,7 @@ export class HouseholdService {
         .eq('household_id', currentHouseholdId);
 
       if (error) {
-        throw new Error(error.message ?? 'Impossible de migrer les données vers le foyer.');
+        throw new HouseholdError(error.message ?? 'Impossible de migrer les données vers le foyer.');
       }
     }
 
@@ -401,11 +402,11 @@ export class HouseholdService {
       .select('user_id');
 
     if (leaveError) {
-      throw new Error(leaveError.message ?? "Impossible de quitter l'ancien foyer.");
+      throw new HouseholdError(leaveError.message ?? "Impossible de quitter l'ancien foyer.");
     }
 
     if (!removed?.length) {
-      throw new Error(
+      throw new HouseholdError(
         "Impossible de quitter l'ancien foyer. Exécutez le script SQL 004-household-members-delete.sql dans Supabase.",
       );
     }
@@ -438,7 +439,7 @@ export class HouseholdService {
       .eq('id', inviteId);
 
     if (error) {
-      throw new Error(error.message ?? "Impossible de mettre à jour l'invitation.");
+      throw new HouseholdError(error.message ?? "Impossible de mettre à jour l'invitation.");
     }
   }
 
@@ -457,7 +458,7 @@ export class HouseholdService {
   private async assertOwner(): Promise<void> {
     const role = await this.getCurrentUserRole();
     if (role !== 'owner') {
-      throw new Error('Seul le propriétaire du foyer peut effectuer cette action.');
+      throw new HouseholdError('Seul le propriétaire du foyer peut effectuer cette action.');
     }
   }
 }

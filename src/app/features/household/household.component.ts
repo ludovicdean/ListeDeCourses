@@ -101,11 +101,7 @@ export class HouseholdComponent implements OnInit {
       await this.baseListTypeService.setEnabled(listTypeId, enabled);
       this.successMessage.set('Types de listes mis à jour.');
     } catch (error) {
-      if (error instanceof Error && error.message === 'LIST_TYPE_CANNOT_DISABLE') {
-        this.errorMessage.set('La liste hebdomadaire ne peut pas être désactivée.');
-      } else {
-        this.errorMessage.set(getErrorMessage(error));
-      }
+      this.errorMessage.set(getErrorMessage(error));
     } finally {
       this.togglingListTypeId.set(null);
     }

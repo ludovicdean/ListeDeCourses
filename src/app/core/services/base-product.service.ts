@@ -1,6 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, type Observable, switchMap } from 'rxjs';
 
+import {
+  CategoryListTypeMismatchError,
+  CategoryNotAssignableError,
+  CategoryNotFoundError,
+  ProductNotFoundError,
+  throwShoppingListFailure,
+} from '@core/errors/shopping-list.errors';
 import { mapSupabaseBaseProduct } from '@core/database/supabase-mapper';
 import type { BaseCategoryType } from '@core/models/base-category.model';
 import type { BaseProduct, BaseProductInput } from '@core/models/base-product.model';
@@ -24,7 +31,7 @@ export class BaseProductService {
           .order('order_index');
 
         if (error) {
-          throw error;
+          throwShoppingListFailure(error, 'Impossible de charger les produits.');
         }
 
         return (data ?? []).map(mapSupabaseBaseProduct);
@@ -47,7 +54,7 @@ export class BaseProductService {
       .single();
 
     if (error || !data) {
-      throw error ?? new Error('Impossible de créer le produit');
+      throwShoppingListFailure(error, 'Impossible de créer le produit');
     }
 
     this.refresh();
@@ -63,11 +70,11 @@ export class BaseProductService {
       .maybeSingle();
 
     if (productError) {
-      throw productError;
+      throwShoppingListFailure(productError, 'Impossible de charger le produit.');
     }
 
     if (!productRow) {
-      throw new Error('PRODUCT_NOT_FOUND');
+      throw new ProductNotFoundError();
     }
 
     const currentCategoryId = Number(productRow['category_id']);
@@ -82,7 +89,7 @@ export class BaseProductService {
       .in('id', [currentCategoryId, targetCategoryId]);
 
     if (categoriesError) {
-      throw categoriesError;
+      throwShoppingListFailure(categoriesError, 'Impossible de charger les catégories.');
     }
 
     const categoryById = new Map(
@@ -92,15 +99,15 @@ export class BaseProductService {
     const targetCategory = categoryById.get(targetCategoryId);
 
     if (!currentCategory || !targetCategory) {
-      throw new Error('CATEGORY_NOT_FOUND');
+      throw new CategoryNotFoundError();
     }
 
     if (Number(currentCategory.list_type_id) !== Number(targetCategory.list_type_id)) {
-      throw new Error('CATEGORY_LIST_TYPE_MISMATCH');
+      throw new CategoryListTypeMismatchError();
     }
 
     if (targetCategory.type === 'meals') {
-      throw new Error('CATEGORY_NOT_ASSIGNABLE');
+      throw new CategoryNotAssignableError();
     }
 
     const order = await this.getNextOrder(targetCategoryId);
@@ -153,7 +160,7 @@ export class BaseProductService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -167,7 +174,7 @@ export class BaseProductService {
       .eq('id', id);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     this.refresh();
@@ -184,7 +191,7 @@ export class BaseProductService {
       .maybeSingle();
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return (data ? Number(data['order_index']) : -1) + 1;
@@ -197,7 +204,7 @@ export class BaseProductService {
       .eq('household_id', this.householdService.householdId);
 
     if (error) {
-      throw error;
+      throwShoppingListFailure(error, 'Opération impossible');
     }
 
     return count ?? 0;
